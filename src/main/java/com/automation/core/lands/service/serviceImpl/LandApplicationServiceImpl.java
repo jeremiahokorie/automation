@@ -1,6 +1,9 @@
 package com.automation.core.lands.service.serviceImpl;
 
+import com.automation.core.commerce.dto.response.BusinessSummaryResponse;
 import com.automation.core.commerce.dto.response.LandApplicationSummaryResponse;
+import com.automation.util.SecurityUtils;
+import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
 import com.automation.core.tracking.enums.ApplicationStatus;
@@ -31,6 +34,7 @@ import com.automation.util.enums.ReportType;
 import com.automation.util.enums.Status;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -120,6 +124,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         entity.setTownOrArea(request.getTownOrArea());
         entity.setPurposeDetail(request.getPurposeDetail());
         entity.setStatus(Status.PENDING);
+        entity.setCreatedBy(getCurrentUser());
         entity = customaryAllocationRepository.save(entity);
 
         Map<String, String> uploadResults = new HashMap<>();
@@ -142,10 +147,9 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         }
         customaryAllocationRepository.save(entity);
 
-        User user = userRepository.findByEmail(entity.getEmail()).orElse(null);
-        if (user != null) {
-            trackingService.registerApplication("LANDS_CUSTOMARY", entity.getId(), user);
-        }
+       // User user = userRepository.findByEmail(entity.getEmail()).orElse(null);
+        trackingService.registerApplication("LANDS_CUSTOMARY", entity.getId(), getCurrentUser());
+
         Inspection inspection = new Inspection();
         inspection.setRequestId(UUID.randomUUID());
         inspection.setSourceService("CUSTOMARY LAND ALLOCATION");
@@ -282,7 +286,13 @@ public class LandApplicationServiceImpl implements LandApplicationService {
 
     @Override
     public List<StatutoryApplicationResponse> getAllStatutoryAllocations() {
-        List<StatutoryAllocationApplication> response =  statutoryApplicationRepository.findAll();
+        List<StatutoryAllocationApplication> response;
+        if (com.automation.util.SecurityUtils.isAdminOrSuperAdmin()) {
+            response = statutoryApplicationRepository.findAll();
+        } else {
+            String email = com.automation.util.SecurityUtils.getCurrentUserEmail();
+            response = statutoryApplicationRepository.findByEmail(email);
+        }
         return response.stream().map(statutoryAllocationApplication -> StatutoryApplicationResponse.builder()
                 .applicationNo(statutoryAllocationApplication.getApplicationNo())
                 .acquiringAuthority(statutoryAllocationApplication.getAcquiringAuthority())
@@ -343,7 +353,13 @@ public class LandApplicationServiceImpl implements LandApplicationService {
 
     @Override
     public List<CustomaryAllocationResponse> getAllCustomaryAllocations() {
-        List<CustomaryAllocationApplication> customaryAllocationApplications = customaryAllocationRepository.findAll();
+        List<CustomaryAllocationApplication> customaryAllocationApplications;
+        if (SecurityUtils.isAdminOrSuperAdmin()) {
+            customaryAllocationApplications = customaryAllocationRepository.findAll();
+        } else {
+            User currentUser = getCurrentUser();
+            customaryAllocationApplications =  customaryAllocationRepository.findByCreatedByOrderByCreatedAtDesc(currentUser);
+        }
         return customaryAllocationApplications.stream().map(customaryAllocation -> CustomaryAllocationResponse.builder()
                 .firstName(customaryAllocation.getFirstName())
                 .lastName(customaryAllocation.getLastName())
@@ -393,12 +409,16 @@ public class LandApplicationServiceImpl implements LandApplicationService {
 
     @Override
     public LandApplicationSummaryResponse getAllCustomarySummary() {
+        User user = getCurrentUser();
         LandApplicationSummaryResponse customaryAllocationApplication = new LandApplicationSummaryResponse();
         customaryAllocationApplication.setTotalApproved((int) customaryAllocationRepository.countByStatus(Status.APPROVED));
         customaryAllocationApplication.setTotalRejected((int) customaryAllocationRepository.countByStatus(Status.REJECTED));
         customaryAllocationApplication.setTotalPending((int) customaryAllocationRepository.countByStatus(Status.PENDING));
         customaryAllocationApplication.setTotalReviewed((int) customaryAllocationRepository.countByStatus(Status.REVIEWED));
         customaryAllocationApplication.setTotalAppliedRequest(Math.toIntExact(customaryAllocationRepository.count()));
+        long totalRegistered = customaryAllocationRepository.findByCreatedByOrderByCreatedAtDesc(user).size();
+//        customaryAllocationApplication.setTotalRegisteredBusiness(Math.toIntExact(totalRegistered));
+
         return customaryAllocationApplication;
     }
 
@@ -460,6 +480,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         statutoryApplicationRepository.save(entity);
     }
 
+
     @Override
     public Long saveFormRequest(CustomaryAllocationRequest formRequest) {
         CustomaryAllocationApplication entity = new CustomaryAllocationApplication();
@@ -489,6 +510,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         entity.setHomeAddress(formRequest.getHomeAddress());
         entity.setExistingLandLocation(formRequest.getExistingLandLocation());
         entity.setCommunityLeaderTitle(formRequest.getCommunityLeaderTitle());
+        entity.setCreatedBy(getCurrentUser());
         entity = customaryAllocationRepository.save(entity);
 
         User user = userRepository.findByEmail(entity.getEmail()).orElse(null);
@@ -505,7 +527,6 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         inspection.setStatus(Status.PENDING);
         inspection.setCreatedAt(LocalDateTime.now());
         inspectionRepository.save(inspection);
-
         return entity.getId();
     }
 
@@ -581,5 +602,11 @@ public class LandApplicationServiceImpl implements LandApplicationService {
                 .taxClearances(app.getTaxClearances())
                 .certificateUrl(app.getCertificateUrl())
                 .build();
+    }
+
+    private User getCurrentUser() {
+        String email = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 }

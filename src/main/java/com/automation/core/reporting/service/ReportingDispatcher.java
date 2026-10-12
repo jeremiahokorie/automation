@@ -14,7 +14,6 @@ import java.util.List;
 import java.util.Map;
 
 @Service
-@RequiredArgsConstructor
 public class ReportingDispatcher {
     private final Map<ReportSource, ReportProvider> providers = new EnumMap<>(ReportSource.class);
 

@@ -478,9 +478,15 @@ public class EnvironmentServiceImpl implements EnvironmentService {
     public String getPermitUrl(Long id) {
         EnvironmentApplication permit = environmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Permit not found for the given ID"));
-        if (permit.getPermitUrl() == null) {
-            throw new ResourceNotFoundException("Permit has not been generated yet");
+
+        if (permit.getStatus() != Status.APPROVED) {
+            throw new ResourceNotFoundException("Permit is not available because the application status is " + permit.getStatus());
         }
+
+        if (permit.getPermitUrl() == null) {
+            throw new ResourceNotFoundException("Permit PDF has not been generated yet");
+        }
+        log.info("Permit URL for ID {}: {}", id, permit.getPermitUrl());
         return permit.getPermitUrl();
     }
 }

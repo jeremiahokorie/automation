@@ -1,5 +1,6 @@
 package com.automation.core.lands.service.serviceImpl;
 
+import com.automation.util.SecurityUtils;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.response.ApprovalResponse;
 import com.automation.core.basepa.model.EnvironmentApplication;
@@ -102,7 +103,13 @@ public class CertificateOfOccupancyServiceImpl implements CertificateOfOccupancy
 
 
      public List<CertificateResponse> getCofOs() {
-        List<CertificateOfOccupancy> certificate = repository.findAll();
+        List<CertificateOfOccupancy> certificate;
+        if (SecurityUtils.isAdminOrSuperAdmin()) {
+            certificate = repository.findAll();
+        } else {
+            String email = SecurityUtils.getCurrentUserEmail();
+            certificate = repository.findByApplicantEmail(email);
+        }
         return certificate.stream().map(cofos -> CertificateResponse.builder()
                 .id(cofos.getId())
                 .createdAt(cofos.getCreatedAt())

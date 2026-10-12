@@ -12,4 +12,5 @@ import java.util.List;
 public interface CertificateOfOccupancyRepository extends JpaRepository<CertificateOfOccupancy, Long> {
     List<CertificateOfOccupancy> findByCreatedAtBetween(LocalDateTime localDateTime, LocalDateTime localDateTime1);
     long countByStatus(Status status);
+    List<CertificateOfOccupancy> findByApplicantEmail(String email);
 }

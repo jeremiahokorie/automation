@@ -11,4 +11,8 @@ import org.springframework.stereotype.Repository;
 public interface ResearchEthicalApprovalRepository extends JpaRepository<ResearchEthicalApproval, Long> {
     long countByStatus(Status status);
     Page<ResearchEthicalApproval> findAllByStatus(Status status, Pageable pageable);
+    Page<ResearchEthicalApproval> findByCreatedBy(com.automation.core.global.model.User user, Pageable pageable);
+    Page<ResearchEthicalApproval> findByStatusAndCreatedBy(Status status, com.automation.core.global.model.User user, Pageable pageable);
+    long countByStatusAndCreatedBy(Status status, com.automation.core.global.model.User user);
+    long countByCreatedBy(com.automation.core.global.model.User user);
 }

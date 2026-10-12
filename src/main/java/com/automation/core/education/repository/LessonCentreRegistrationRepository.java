@@ -11,4 +11,8 @@ import org.springframework.stereotype.Repository;
 public interface LessonCentreRegistrationRepository extends JpaRepository<LessonCentre, Long> {
     long countByStatus(Status status);
     Page<LessonCentre> findAllByStatus(Status status, Pageable pageable);
+    Page<LessonCentre> findByCreatedBy(com.automation.core.global.model.User user, Pageable pageable);
+    Page<LessonCentre> findByStatusAndCreatedBy(Status status, com.automation.core.global.model.User user, Pageable pageable);
+    long countByStatusAndCreatedBy(Status status, com.automation.core.global.model.User user);
+    long countByCreatedBy(com.automation.core.global.model.User user);
 }

@@ -1,5 +1,6 @@
 package com.automation.core.lands.model;
 
+import com.automation.core.global.model.User;
 import com.automation.util.enums.Status;
 import jakarta.persistence.*;
 import jakarta.validation.constraints.NotBlank;
@@ -111,6 +112,9 @@ public class CustomaryAllocationApplication {
         createdAt = LocalDateTime.now();
     }
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private User createdBy;
     // Getters and Setters (or use Lombok)
 }
 

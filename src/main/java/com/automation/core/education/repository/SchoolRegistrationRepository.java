@@ -11,4 +11,8 @@ import org.springframework.stereotype.Repository;
 public interface SchoolRegistrationRepository extends JpaRepository<SchoolRegistration, Long> {
     long countByStatus(Status status);
     Page<SchoolRegistration> findAllByStatus(Status status, Pageable pageable);
+    Page<SchoolRegistration> findByCreatedBy(com.automation.core.global.model.User user, Pageable pageable);
+    Page<SchoolRegistration> findByStatusAndCreatedBy(Status status, com.automation.core.global.model.User user, Pageable pageable);
+    long countByStatusAndCreatedBy(Status status, com.automation.core.global.model.User user);
+    long countByCreatedBy(com.automation.core.global.model.User user);
 }

@@ -152,7 +152,12 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
 
     @Override
     public List<BusinessRegistrationResponse> getRegisteredBusiness() {
-        List<BusinessRegistration> businessRegistrations = businessRepository.findByCreatedByOrderByCreatedAtDesc(getCurrentUser());
+        List<BusinessRegistration> businessRegistrations;
+        if (com.automation.util.SecurityUtils.isAdminOrSuperAdmin()) {
+            businessRegistrations = businessRepository.findAll();
+        } else {
+            businessRegistrations = businessRepository.findByCreatedByOrderByCreatedAtDesc(getCurrentUser());
+        }
         return businessRegistrations.stream().map(businessRegistration -> BusinessRegistrationResponse.builder()
                 .id(businessRegistration.getId())
                 .email(businessRegistration.getEmail())
@@ -335,6 +340,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         businessRegistrationResponse.setTotalRegisteredBusiness(Math.toIntExact(totalRegistered));
 
         return businessRegistrationResponse;
+
     }
 
     @Override
@@ -345,7 +351,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
 
         PageRequest pageRequest = PageRequest.of(page, size, sort);
 
-        if (isAdminOrSuperAdmin()) {
+        if (com.automation.util.SecurityUtils.isAdminOrSuperAdmin()) {
             return businessRepository.findAll(pageRequest).map(this::toResponse);
         }
 
@@ -356,7 +362,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     @Override
     public Page<BusinessRegistrationResponse> getPaginatedBusinesses(int offset, int pageSize) {
         PageRequest pageRequest = PageRequest.of(offset > 0 ? offset - 1 : 0, pageSize, Sort.by(Sort.Direction.DESC, "id"));
-        if (isAdminOrSuperAdmin()) {
+        if (com.automation.util.SecurityUtils.isAdminOrSuperAdmin()) {
             return businessRepository.findAll(pageRequest).map(this::toResponse);
         }
 
@@ -382,9 +388,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     }
 
     private boolean isAdminOrSuperAdmin() {
-        return SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> authority.equals("ROLE_ADMIN") || authority.equals("ROLE_SUPERADMIN"));
+        return com.automation.util.SecurityUtils.isAdminOrSuperAdmin();
     }
 
     private User getCurrentUser() {

@@ -16,6 +16,7 @@ import com.automation.core.inspection.service.InspectionService.InspectionServic
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.service.ApplicationTrackingService;
 import com.automation.util.enums.Status;
+import com.automation.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.*;
@@ -156,10 +157,18 @@ public class EducationServiceImpl implements EducationService {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (status != null) {
-            return schoolRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
+        if (SecurityUtils.isAdminOrSuperAdmin()) {
+            if (status != null) {
+                return schoolRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
+            }
+            return schoolRepository.findAll(pageable).map(this::mapToResponse);
+        } else {
+            User currentUser = getCurrentUser();
+            if (status != null) {
+                return schoolRepository.findByStatusAndCreatedBy(status, currentUser, pageable).map(this::mapToResponse);
+            }
+            return schoolRepository.findByCreatedBy(currentUser, pageable).map(this::mapToResponse);
         }
-        return schoolRepository.findAll(pageable).map(this::mapToResponse);
     }
 
     @Override
@@ -167,20 +176,36 @@ public class EducationServiceImpl implements EducationService {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (status != null) {
-            return lessonCentreRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
+        if (SecurityUtils.isAdminOrSuperAdmin()) {
+            if (status != null) {
+                return lessonCentreRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
+            }
+            return lessonCentreRepository.findAll(pageable).map(this::mapToResponse);
+        } else {
+            User currentUser = getCurrentUser();
+            if (status != null) {
+                return lessonCentreRepository.findByStatusAndCreatedBy(status, currentUser, pageable).map(this::mapToResponse);
+            }
+            return lessonCentreRepository.findByCreatedBy(currentUser, pageable).map(this::mapToResponse);
         }
-        return lessonCentreRepository.findAll(pageable).map(this::mapToResponse);
     }
 
     @Override
     public EducationSummaryResponse getEducationSummary() {
-        long totalSchools = schoolRepository.count();
-        long totalCentres = lessonCentreRepository.count();
+        User currentUser = getCurrentUser();
+        boolean isAdmin = SecurityUtils.isAdminOrSuperAdmin();
 
-        long pending = schoolRepository.countByStatus(Status.PENDING) + lessonCentreRepository.countByStatus(Status.PENDING);
-        long approved = schoolRepository.countByStatus(Status.APPROVED) + lessonCentreRepository.countByStatus(Status.APPROVED);
-        long rejected = schoolRepository.countByStatus(Status.REJECTED) + lessonCentreRepository.countByStatus(Status.REJECTED);
+        long totalSchools = isAdmin ? schoolRepository.count() : schoolRepository.countByCreatedBy(currentUser);
+        long totalCentres = isAdmin ? lessonCentreRepository.count() : lessonCentreRepository.countByCreatedBy(currentUser);
+
+        long pending = (isAdmin ? schoolRepository.countByStatus(Status.PENDING) : schoolRepository.countByStatusAndCreatedBy(Status.PENDING, currentUser))
+                     + (isAdmin ? lessonCentreRepository.countByStatus(Status.PENDING) : lessonCentreRepository.countByStatusAndCreatedBy(Status.PENDING, currentUser));
+
+        long approved = (isAdmin ? schoolRepository.countByStatus(Status.APPROVED) : schoolRepository.countByStatusAndCreatedBy(Status.APPROVED, currentUser))
+                      + (isAdmin ? lessonCentreRepository.countByStatus(Status.APPROVED) : lessonCentreRepository.countByStatusAndCreatedBy(Status.APPROVED, currentUser));
+
+        long rejected = (isAdmin ? schoolRepository.countByStatus(Status.REJECTED) : schoolRepository.countByStatusAndCreatedBy(Status.REJECTED, currentUser))
+                      + (isAdmin ? lessonCentreRepository.countByStatus(Status.REJECTED) : lessonCentreRepository.countByStatusAndCreatedBy(Status.REJECTED, currentUser));
 
         return EducationSummaryResponse.builder()
                 .totalRegistered(totalSchools + totalCentres)

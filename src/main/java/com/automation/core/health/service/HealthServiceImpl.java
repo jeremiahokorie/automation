@@ -19,6 +19,7 @@ import com.automation.core.inspection.service.InspectionService.InspectionServic
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.service.ApplicationTrackingService;
 import com.automation.util.enums.Status;
+import com.automation.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.*;
@@ -140,10 +141,18 @@ public class HealthServiceImpl implements HealthService {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (status != null) {
-            return facilityRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
+        if (SecurityUtils.isAdminOrSuperAdmin()) {
+            if (status != null) {
+                return facilityRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
+            }
+            return facilityRepository.findAll(pageable).map(this::mapToResponse);
+        } else {
+            User currentUser = getCurrentUser();
+            if (status != null) {
+                return facilityRepository.findByStatusAndCreatedBy(status, currentUser, pageable).map(this::mapToResponse);
+            }
+            return facilityRepository.findByCreatedBy(currentUser, pageable).map(this::mapToResponse);
         }
-        return facilityRepository.findAll(pageable).map(this::mapToResponse);
     }
 
     @Override
@@ -151,20 +160,36 @@ public class HealthServiceImpl implements HealthService {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (status != null) {
-            return researchRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
+        if (SecurityUtils.isAdminOrSuperAdmin()) {
+            if (status != null) {
+                return researchRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
+            }
+            return researchRepository.findAll(pageable).map(this::mapToResponse);
+        } else {
+            User currentUser = getCurrentUser();
+            if (status != null) {
+                return researchRepository.findByStatusAndCreatedBy(status, currentUser, pageable).map(this::mapToResponse);
+            }
+            return researchRepository.findByCreatedBy(currentUser, pageable).map(this::mapToResponse);
         }
-        return researchRepository.findAll(pageable).map(this::mapToResponse);
     }
 
     @Override
     public HealthSummaryResponse getHealthSummary() {
-        long totalFacilities = facilityRepository.count();
-        long totalResearch = researchRepository.count();
+        User currentUser = getCurrentUser();
+        boolean isAdmin = SecurityUtils.isAdminOrSuperAdmin();
 
-        long pending = facilityRepository.countByStatus(Status.PENDING) + researchRepository.countByStatus(Status.PENDING);
-        long approved = facilityRepository.countByStatus(Status.APPROVED) + researchRepository.countByStatus(Status.APPROVED);
-        long rejected = facilityRepository.countByStatus(Status.REJECTED) + researchRepository.countByStatus(Status.REJECTED);
+        long totalFacilities = isAdmin ? facilityRepository.count() : facilityRepository.countByCreatedBy(currentUser);
+        long totalResearch = isAdmin ? researchRepository.count() : researchRepository.countByCreatedBy(currentUser);
+
+        long pending = (isAdmin ? facilityRepository.countByStatus(Status.PENDING) : facilityRepository.countByStatusAndCreatedBy(Status.PENDING, currentUser))
+                     + (isAdmin ? researchRepository.countByStatus(Status.PENDING) : researchRepository.countByStatusAndCreatedBy(Status.PENDING, currentUser));
+
+        long approved = (isAdmin ? facilityRepository.countByStatus(Status.APPROVED) : facilityRepository.countByStatusAndCreatedBy(Status.APPROVED, currentUser))
+                      + (isAdmin ? researchRepository.countByStatus(Status.APPROVED) : researchRepository.countByStatusAndCreatedBy(Status.APPROVED, currentUser));
+
+        long rejected = (isAdmin ? facilityRepository.countByStatus(Status.REJECTED) : facilityRepository.countByStatusAndCreatedBy(Status.REJECTED, currentUser))
+                      + (isAdmin ? researchRepository.countByStatus(Status.REJECTED) : researchRepository.countByStatusAndCreatedBy(Status.REJECTED, currentUser));
 
         return HealthSummaryResponse.builder()
                 .totalRegistered(totalFacilities + totalResearch)

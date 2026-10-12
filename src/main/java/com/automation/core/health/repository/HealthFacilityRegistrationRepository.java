@@ -11,4 +11,8 @@ import org.springframework.stereotype.Repository;
 public interface HealthFacilityRegistrationRepository extends JpaRepository<HealthFacility, Long> {
     long countByStatus(Status status);
     Page<HealthFacility> findAllByStatus(Status status, Pageable pageable);
+    Page<HealthFacility> findByCreatedBy(com.automation.core.global.model.User user, Pageable pageable);
+    Page<HealthFacility> findByStatusAndCreatedBy(Status status, com.automation.core.global.model.User user, Pageable pageable);
+    long countByStatusAndCreatedBy(Status status, com.automation.core.global.model.User user);
+    long countByCreatedBy(com.automation.core.global.model.User user);
 }

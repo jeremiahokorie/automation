@@ -1,5 +1,6 @@
 package com.automation.core.lands.model;
 
+import com.automation.core.global.model.User;
 import com.automation.util.enums.GlobalStatus;
 import com.automation.util.enums.LandApplicationType;
 import com.automation.util.enums.Status;
@@ -50,4 +51,9 @@ public class LandApplication {
     private String record;
     private Double rent;
     private String optionalFile;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id")
+    private User createdBy;
+
 }

@@ -1,0 +1,38 @@
+package com.automation.util;
+
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+
+/**
+ * Utility class for retrieving the currently authenticated user's identity and roles.
+ */
+public class SecurityUtils {
+
+    private SecurityUtils() {
+        // Private constructor to prevent instantiation
+    }
+
+    /**
+     * Retrieves the email (username) of the currently authenticated user.
+     * @return the user's email or null if not authenticated.
+     */
+    public static String getCurrentUserEmail() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return (authentication != null) ? authentication.getName() : null;
+    }
+
+    /**
+     * Checks if the currently authenticated user has administrative privileges.
+     * @return true if the user has ROLE_ADMIN or ROLE_SUPERADMIN.
+     */
+    public static boolean isAdminOrSuperAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(auth -> "ROLE_ADMIN".equals(auth) || "ROLE_SUPERADMIN".equals(auth));
+    }
+}

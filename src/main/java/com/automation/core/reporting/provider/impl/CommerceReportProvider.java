@@ -1,5 +1,6 @@
 package com.automation.core.reporting.provider.impl;
 
+import com.automation.core.commerce.dto.response.BusinessRegistrationResponse;
 import com.automation.core.commerce.model.BusinessRegistration;
 import com.automation.core.commerce.repository.BusinessRepository;
 import com.automation.core.global.model.User;
@@ -27,7 +28,7 @@ public class CommerceReportProvider implements ReportProvider {
 
     @Override
     public ReportResponse generateReport(ReportRequest request) {
-        List<BusinessRegistration> data;
+        List<BusinessRegistration> entities;
 
         LocalDateTime start = request.getStartDate() != null ? request.getStartDate().atStartOfDay() : LocalDateTime.MIN;
         LocalDateTime end = request.getEndDate() != null ? request.getEndDate().atTime(23, 59, 59) : LocalDateTime.MAX;
@@ -47,13 +48,13 @@ public class CommerceReportProvider implements ReportProvider {
         }
 
         if (user != null && status != null) {
-            data = businessRepository.findByCreatedByAndStatusAndCreatedAtBetween(user, status, start, end);
+            entities = businessRepository.findByCreatedByAndStatusAndCreatedAtBetween(user, status, start, end);
         } else if (user != null) {
-            data = businessRepository.findByCreatedByAndCreatedAtBetween(user, start, end);
+            entities = businessRepository.findByCreatedByAndCreatedAtBetween(user, start, end);
         } else if (status != null) {
-            data = businessRepository.findByStatusAndCreatedAtBetween(status, start, end);
+            entities = businessRepository.findByStatusAndCreatedAtBetween(status, start, end);
         } else {
-            data = businessRepository.findByCreatedAtBetween(start, end);
+            entities = businessRepository.findByCreatedAtBetween(start, end);
         }
 
         byte[] content;
@@ -62,19 +63,36 @@ public class CommerceReportProvider implements ReportProvider {
 
         switch (request.getFormat() != null ? request.getFormat() : ExportFormat.JSON) {
             case PDF -> {
-                content = ReportUtil.generatePdfReportFromBusiness(data, "Commerce Business Report");
+                content = ReportUtil.generatePdfReportFromBusiness(entities, "Commerce Business Report");
                 contentType = "application/pdf";
                 fileName = "commerce_report.pdf";
             }
             case CSV -> {
-                content = ReportUtil.generateGenericCsvReport(data,
+                content = ReportUtil.generateGenericCsvReport(entities,
                     new String[]{"S/N", "Business Name", "Email", "Status"},
                     b -> new String[]{b.getBusinessName(), b.getEmail(), String.valueOf(b.getStatus())});
                 contentType = "text/csv";
                 fileName = "commerce_report.csv";
             }
             case JSON -> {
-                content = ReportUtil.generateJsonReport(data);
+                List<BusinessRegistrationResponse> dtos = entities.stream()
+                        .map(b -> BusinessRegistrationResponse.builder()
+                                .id(b.getId())
+                                .businessName(b.getBusinessName())
+                                .ownerName(b.getOwnerName())
+                                .address(b.getAddress())
+                                .phone(b.getPhone())
+                                .email(b.getEmail())
+                                .status(b.getStatus())
+                                .dateRegistered(b.getDateRegistered())
+                                .isRenewal(b.isRenewal())
+                                .comment(b.getComment())
+                                .businessNumber(b.getBusinessNumber())
+                                .authorizationUrl(b.getAuthorizationUrl())
+                                .isPayed(b.getIsPayed())
+                                .build())
+                        .collect(Collectors.toList());
+                content = ReportUtil.generateJsonReport(dtos);
                 contentType = "application/json";
                 fileName = "commerce_report.json";
             }
