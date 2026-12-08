@@ -18,10 +18,13 @@ import com.automation.core.inspection.repository.InspectionRepository;
 import com.automation.core.inspection.service.InspectionService.InspectionService;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.service.ApplicationTrackingService;
+import com.automation.events.EmailNotificationEvent;
 import com.automation.util.enums.Status;
 import com.automation.util.SecurityUtils;
+import com.google.common.collect.ImmutableMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -41,6 +44,7 @@ public class HealthServiceImpl implements HealthService {
     private final UserRepository userRepository;
     private final InspectionRepository inspectionRepository;
     private final InspectionService inspectionService;
+    private final ApplicationEventPublisher publisher;
 
     @Override
     @Transactional
@@ -58,6 +62,7 @@ public class HealthServiceImpl implements HealthService {
                     .build();
 
             facility = facilityRepository.save(facility);
+            publisher.publishEvent(new EmailNotificationEvent(this, "welcome", ImmutableMap.of("recipient", facility.getEmail(), "name", facility.getFacilityName() + "  " + facility.getOwnerName())));
             trackingService.registerApplication("HEALTH_FACILITY_REG", facility.getId(), getCurrentUser());
             createInspectionRequest(facility.getFacilityName(), "SCHOOL", facility);
             return mapToResponse(facility);

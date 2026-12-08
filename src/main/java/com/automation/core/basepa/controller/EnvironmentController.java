@@ -10,6 +10,7 @@ import com.automation.core.basepa.service.EnvironmentService.EnvironmentService;
 import com.automation.core.commerce.dto.response.BusinessRegistrationResponse;
 import com.automation.core.commerce.dto.response.BusinessSummaryResponse;
 import com.automation.core.global.dto.response.AppResponse;
+import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpHeaders;
@@ -37,6 +38,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class EnvironmentController {
     private final EnvironmentService environmentService;
+    private final ApplicationNotificationService applicationNotificationService;
 
     @PostMapping("/apply")
     @ApiOperation(value = "apply for an environment permit",

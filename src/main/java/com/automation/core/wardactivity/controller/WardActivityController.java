@@ -22,9 +22,7 @@ import java.util.Map;
 @RestController
 @RequestMapping
 public class WardActivityController {
-
     private final WardActivityService wardActivityService;
-
     public WardActivityController(WardActivityService wardActivityService) {
         this.wardActivityService = wardActivityService;
     }

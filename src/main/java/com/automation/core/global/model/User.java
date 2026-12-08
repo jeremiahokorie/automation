@@ -55,13 +55,10 @@ public class User implements Serializable {
     private String nin;
     @Column(name = "absin")
     private String absin;
-
-
     @Column(name = "status")
     private String status;
     @Column(name = "reset_token")
     private String resetToken;
-
     @Column(name = "reset_token_expiry_datetime")
     private LocalDateTime resetTokenExpiryDateTime;
 
@@ -117,30 +114,5 @@ public class User implements Serializable {
     public void prePersist() {
         createdAt = LocalDateTime.now();
     }
-//
-//
-//    @Override
-//    public String getUsername() {
-//        return "";
-//    }
-//
-//    @Override
-//    public boolean isAccountNonExpired() {
-//        return UserDetails.super.isAccountNonExpired();
-//    }
-//
-//    @Override
-//    public boolean isAccountNonLocked() {
-//        return UserDetails.super.isAccountNonLocked();
-//    }
-//
-//    @Override
-//    public boolean isCredentialsNonExpired() {
-//        return UserDetails.super.isCredentialsNonExpired();
-//    }
-//
-//    @Override
-//    public boolean isEnabled() {
-//        return UserDetails.super.isEnabled();
-//    }
+
 }

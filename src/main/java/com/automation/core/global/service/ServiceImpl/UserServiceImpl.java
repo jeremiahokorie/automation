@@ -22,6 +22,7 @@ import com.automation.core.lga.repository.WardRepository;
 import com.automation.events.EmailNotificationEvent;
 import com.automation.util.jwt.JwtUtil;
 //import com.google.common.collect.ImmutableMap;
+import com.google.common.collect.ImmutableMap;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -60,10 +61,7 @@ public class UserServiceImpl implements UserService {
     @Override
     public UserResponse createUser(UserRequest userRequest) {
         Optional<User> user = userRepository.findByEmail(userRequest.getEmail());
-
-        Role userRole = roleRepository.findByValue("USER")
-                .orElseThrow(() -> new GlobalException("Default role not found"));
-
+        Role userRole = roleRepository.findByValue("USER").orElseThrow(() -> new GlobalException("Default role not found"));
         if (user.isPresent()) {
             throw new GlobalException("User already exists");
         }
@@ -79,13 +77,14 @@ public class UserServiceImpl implements UserService {
         createUser.setNin(userRequest.getNin());
         createUser.setCity(userRequest.getCity());
         createUser.setZip(userRequest.getZip());
+        createUser.setState("Abia State");
         createUser.setStreet(userRequest.getStreet());
         Ward ward = resolveWardForRequest(userRequest.getLocalGovernmentId(), userRequest.getWardId());
         createUser.setWard(ward);
         //createUser.setRole(roles);
         createUser.setCreateDate(LocalDate.now());
         userRepository.save(createUser);
-       // publisher.publishEvent(new EmailNotificationEvent(this, "welcome", ImmutableMap.of("recipient", createUser.getEmail(), "name", createUser.getFirstName() + "  " + createUser.getLastName())));
+        publisher.publishEvent(new EmailNotificationEvent(this, "welcome", ImmutableMap.of("recipient", createUser.getEmail(), "name", createUser.getFirstName() + "  " + createUser.getLastName())));
 
         return UserResponse.builder()
                 .id(createUser.getId())

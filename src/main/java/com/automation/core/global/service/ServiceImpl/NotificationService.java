@@ -32,13 +32,32 @@ public class NotificationService {
     @Value("${spring.mail.sender}")
     String emailFrom;
 
+
+    @Async
+    @EventListener(condition = "#event.type eq 'request'")
+    public void NewApplicationNotificationEmail(EmailNotificationEvent event) {
+        Map<String, String> mailInfo = event.getMessage();
+        MailModel model = new MailModel();
+        model.setFrom(emailFrom);
+        model.setSubject("Application Successfully Submitted");
+        model.setUseTemplate(true);
+        model.setTemplateName("applicationSubmitted.ftl");
+        model.setTo(new String[]{mailInfo.get("recipient")});
+        Map<String, String> mailMap = new HashMap<>();
+        mailMap.put("name", StringUtils.capitalize(mailInfo.get("name")));
+        mailMap.put("url", StringUtils.capitalize(mailInfo.get("url")));
+
+        model.setMessageMap(mailMap);
+        emailService.sendEmail(model);
+    }
+
     @Async
     @EventListener(condition = "#event.type eq 'welcome'")
     public void sendNewUserNotificationEmail(EmailNotificationEvent event) {
         Map<String, String> mailInfo = event.getMessage();
         MailModel model = new MailModel();
         model.setFrom(emailFrom);
-        model.setSubject("Welcome to Bauchi Mda Portal");
+        model.setSubject("Welcome to Abia State Mda Portal");
         model.setUseTemplate(true);
         model.setTemplateName("SignUpWelcomePage.ftl");
         model.setTo(new String[]{mailInfo.get("recipient")});

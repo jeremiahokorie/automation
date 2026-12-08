@@ -27,5 +27,6 @@ public class UserRequest {
     private String nin;
     private String localGovernmentId;
     private String wardId;
+
     //private Long roleId;
 }

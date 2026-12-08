@@ -17,6 +17,7 @@ import com.automation.core.global.exception.GlobalException;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
+import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.service.ApplicationTrackingService;
 import com.automation.core.inspection.dto.request.InspectionRequest;
@@ -57,17 +58,34 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     private final UserRepository userRepository;
     private final FileStorageUtil fileStorageUtil;
     private final ApplicationTrackingService trackingService;
+    private final ApplicationNotificationService applicationNotificationService;
+
 
     @Override
-    public BusinessRegistrationResponse register(BusinessRegistrationRequest businessRegistrationRequest) {
-        BusinessRegistration businessRegistration = businessRepository.findBybusinessNumber(businessRegistrationRequest.getBusinessNumber());
+    public BusinessRegistrationResponse register(
+            BusinessRegistrationRequest businessRegistrationRequest) {
 
-        // Validate business Number
-        if (businessRegistrationRequest.getBusinessNumber() == null || businessRegistrationRequest.getBusinessNumber().isEmpty()) {
+        // Validate business number
+        if (businessRegistrationRequest.getBusinessNumber() == null ||
+                businessRegistrationRequest.getBusinessNumber().isEmpty()) {
+
             throw new CustomException("Business number is required");
         }
+
         if (businessRegistrationRequest.getBusinessNumber().length() < 5) {
-            throw new CustomException("Business number must be at least 5 characters long");
+            throw new CustomException(
+                    "Business number must be at least 5 characters long"
+            );
+        }
+
+        // Check if business already exists
+        BusinessRegistration businessRegistration =
+                businessRepository.findBybusinessNumber(
+                        businessRegistrationRequest.getBusinessNumber()
+                );
+
+        if (businessRegistration != null) {
+            throw new GlobalException("Business already exists");
         }
 
         // Build payment request
@@ -82,73 +100,192 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
                 .email(businessRegistrationRequest.getEmail())
                 .build();
 
-        // Call the payment gateway
-       // ResponseEntity<String> paymentResponse = paymentService.initializePayment(paymentRequest);
-//        if (paymentResponse.getStatusCode() != HttpStatus.OK) {
-//            throw new GlobalException("Unable to initiate payment");
-//        }
+        // Call payment gateway
+        // ResponseEntity<String> paymentResponse =
+        //         paymentService.initializePayment(paymentRequest);
 
-        // Parse the response JSON
-        //            ObjectMapper mapper = new ObjectMapper();
-//            JsonNode root = mapper.readTree(paymentResponse.getBody());
-//            int status = root.path("status").asInt();
-//            if (status != 200) {
-//                throw new GlobalException("Payment failed to initialize");
-//            }
-//            String authorizationUrl = root.path("data").path("authorizationUrl").asText();
-
-        if (businessRegistration == null) {
+        // Create business registration
         businessRegistration = new BusinessRegistration();
-        businessRegistration.setBusinessNumber(businessRegistrationRequest.getBusinessNumber());
-        businessRegistration.setBusinessName(businessRegistrationRequest.getBusinessName());
-        businessRegistration.setEmail(businessRegistrationRequest.getEmail());
-        businessRegistration.setPhone(businessRegistrationRequest.getPhone());
-        businessRegistration.setAddress(businessRegistrationRequest.getAddress());
+
+        businessRegistration.setBusinessNumber(
+                businessRegistrationRequest.getBusinessNumber()
+        );
+
+        businessRegistration.setBusinessName(
+                businessRegistrationRequest.getBusinessName()
+        );
+
+        businessRegistration.setEmail(
+                businessRegistrationRequest.getEmail()
+        );
+
+        businessRegistration.setPhone(
+                businessRegistrationRequest.getPhone()
+        );
+
+        businessRegistration.setAddress(
+                businessRegistrationRequest.getAddress()
+        );
+
         businessRegistration.setStatus(Status.PENDING);
         businessRegistration.setComment(businessRegistrationRequest.getComment());
-        businessRegistration.setOwnerName(businessRegistrationRequest.getOwnerName());
+        businessRegistration.setOwnerName( businessRegistrationRequest.getOwnerName() );
         businessRegistration.setDateRegistered(LocalDate.now());
-      //  businessRegistration.setAuthorizationUrl(authorizationUrl);
         businessRegistration.setIsPayed(false);
         businessRegistration.setCreatedBy(getCurrentUser());
-            // businessRegistration.setBusinessType(businessType);
-         businessRepository.save(businessRegistration);
 
-         // Register in centralized tracking
-         trackingService.registerApplication("COMMERCE_BUSINESS", businessRegistration.getId(), businessRegistration.getCreatedBy());
+        // Save business registration
+        businessRegistration = businessRepository.save(businessRegistration);
 
+        // Register in centralized tracking
+        trackingService.registerApplication(
+                "COMMERCE_BUSINESS",
+                businessRegistration.getId(),
+                businessRegistration.getCreatedBy()
+        );
 
-            Inspection inspection = new Inspection();
-            inspection.setRequestId(UUID.randomUUID());
-            inspection.setSourceService("BUSINESS REGISTRATION");
-            inspection.setApplicantName(businessRegistrationRequest.getOwnerName());
-            inspection.setApplicationType(businessRegistrationRequest.getBusinessName());
-            inspection.setBusinessRegistration(businessRegistration);
-            inspection.setStatus(Status.PENDING);
-            inspection.setCreatedAt(LocalDateTime.now());
-            inspectionRepository.save(inspection);
+        // Create inspection record
+        Inspection inspection = new Inspection();
 
-    }else {
-        throw new GlobalException("Business already exists");
-    }
+        inspection.setRequestId(UUID.randomUUID());
+        inspection.setSourceService("BUSINESS REGISTRATION");
 
+        inspection.setApplicantName(
+                businessRegistrationRequest.getOwnerName()
+        );
+
+        inspection.setApplicationType(
+                businessRegistrationRequest.getBusinessName()
+        );
+
+        inspection.setBusinessRegistration(businessRegistration);
+        inspection.setStatus(Status.PENDING);
+        inspection.setCreatedAt(LocalDateTime.now());
+
+        inspectionRepository.save(inspection);
+
+        // Send successful application notification
+        applicationNotificationService.sendApplicationSubmittedEmail(
+                businessRegistration.getEmail(),
+                businessRegistration.getOwnerName(),
+                "Business Registration",
+                String.valueOf(businessRegistration.getId()),
+                businessRegistration.getDateRegistered(),
+                businessRegistration.getStatus().name()
+        );
+
+        // Return response
         return BusinessRegistrationResponse.builder()
                 .id(businessRegistration.getId())
-                .comment(businessRegistrationRequest.getComment())
-                .status(businessRegistrationRequest.getStatus())
-                .businessName(businessRegistrationRequest.getBusinessName())
-                .businessNumber(businessRegistrationRequest.getBusinessNumber())
-                .dateRegistered(LocalDate.now())
-                .ownerName(businessRegistrationRequest.getOwnerName())
-                .phone(businessRegistrationRequest.getPhone())
-                .address(businessRegistrationRequest.getAddress())
-                .email(businessRegistrationRequest.getEmail())
+                .comment(businessRegistration.getComment())
+                .status(businessRegistration.getStatus())
+                .businessName(businessRegistration.getBusinessName())
+                .businessNumber(businessRegistration.getBusinessNumber())
+                .dateRegistered(businessRegistration.getDateRegistered())
+                .ownerName(businessRegistration.getOwnerName())
+                .phone(businessRegistration.getPhone())
+                .address(businessRegistration.getAddress())
+                .email(businessRegistration.getEmail())
                 .authorizationUrl(businessRegistration.getAuthorizationUrl())
-              //  .authorizationUrl(authorizationUrl)
                 .isRenewal(true)
                 .isPayed(false)
                 .build();
     }
+
+
+//    @Override
+//    public BusinessRegistrationResponse register(BusinessRegistrationRequest businessRegistrationRequest) {
+//        BusinessRegistration businessRegistration = businessRepository.findBybusinessNumber(businessRegistrationRequest.getBusinessNumber());
+//
+//        // Validate business Number
+//        if (businessRegistrationRequest.getBusinessNumber() == null || businessRegistrationRequest.getBusinessNumber().isEmpty()) {
+//            throw new CustomException("Business number is required");
+//        }
+//        if (businessRegistrationRequest.getBusinessNumber().length() < 5) {
+//            throw new CustomException("Business number must be at least 5 characters long");
+//        }
+//
+//        // Build payment request
+//        PaymentRequest paymentRequest = PaymentRequest.builder()
+//                .amount(15000)
+//                .bearer(1)
+//                .callbackUrl("https://bauchi-mda.netlify.app/")
+//                .channels(List.of("card", "bank"))
+//                .customerFirstName(businessRegistrationRequest.getOwnerName())
+//                .customerLastName(businessRegistrationRequest.getOwnerName())
+//                .customerPhoneNumber(businessRegistrationRequest.getPhone())
+//                .email(businessRegistrationRequest.getEmail())
+//                .build();
+//
+//        // Call the payment gateway
+//       // ResponseEntity<String> paymentResponse = paymentService.initializePayment(paymentRequest);
+////        if (paymentResponse.getStatusCode() != HttpStatus.OK) {
+////            throw new GlobalException("Unable to initiate payment");
+////        }
+//
+//        // Parse the response JSON
+//        //            ObjectMapper mapper = new ObjectMapper();
+////            JsonNode root = mapper.readTree(paymentResponse.getBody());
+////            int status = root.path("status").asInt();
+////            if (status != 200) {
+////                throw new GlobalException("Payment failed to initialize");
+////            }
+////            String authorizationUrl = root.path("data").path("authorizationUrl").asText();
+//
+//        if (businessRegistration == null) {
+//        businessRegistration = new BusinessRegistration();
+//        businessRegistration.setBusinessNumber(businessRegistrationRequest.getBusinessNumber());
+//        businessRegistration.setBusinessName(businessRegistrationRequest.getBusinessName());
+//        businessRegistration.setEmail(businessRegistrationRequest.getEmail());
+//        businessRegistration.setPhone(businessRegistrationRequest.getPhone());
+//        businessRegistration.setAddress(businessRegistrationRequest.getAddress());
+//        businessRegistration.setStatus(Status.PENDING);
+//        businessRegistration.setComment(businessRegistrationRequest.getComment());
+//        businessRegistration.setOwnerName(businessRegistrationRequest.getOwnerName());
+//        businessRegistration.setDateRegistered(LocalDate.now());
+//      //  businessRegistration.setAuthorizationUrl(authorizationUrl);
+//        businessRegistration.setIsPayed(false);
+//        businessRegistration.setCreatedBy(getCurrentUser());
+//            // businessRegistration.setBusinessType(businessType);
+//         businessRepository.save(businessRegistration);
+//
+//         // Register in centralized tracking
+//         trackingService.registerApplication("COMMERCE_BUSINESS", businessRegistration.getId(), businessRegistration.getCreatedBy());
+//
+//
+//            Inspection inspection = new Inspection();
+//            inspection.setRequestId(UUID.randomUUID());
+//            inspection.setSourceService("BUSINESS REGISTRATION");
+//            inspection.setApplicantName(businessRegistrationRequest.getOwnerName());
+//            inspection.setApplicationType(businessRegistrationRequest.getBusinessName());
+//            inspection.setBusinessRegistration(businessRegistration);
+//            inspection.setStatus(Status.PENDING);
+//            inspection.setCreatedAt(LocalDateTime.now());
+//            inspectionRepository.save(inspection);
+//
+//
+//    }else {
+//        throw new GlobalException("Business already exists");
+//    }
+//
+//
+//        return BusinessRegistrationResponse.builder()
+//                .id(businessRegistration.getId())
+//                .comment(businessRegistrationRequest.getComment())
+//                .status(businessRegistrationRequest.getStatus())
+//                .businessName(businessRegistrationRequest.getBusinessName())
+//                .businessNumber(businessRegistrationRequest.getBusinessNumber())
+//                .dateRegistered(LocalDate.now())
+//                .ownerName(businessRegistrationRequest.getOwnerName())
+//                .phone(businessRegistrationRequest.getPhone())
+//                .address(businessRegistrationRequest.getAddress())
+//                .email(businessRegistrationRequest.getEmail())
+//                .authorizationUrl(businessRegistration.getAuthorizationUrl())
+//              //  .authorizationUrl(authorizationUrl)
+//                .isRenewal(true)
+//                .isPayed(false)
+//                .build();
+//    }
 
     @Override
     public List<BusinessRegistrationResponse> getRegisteredBusiness() {

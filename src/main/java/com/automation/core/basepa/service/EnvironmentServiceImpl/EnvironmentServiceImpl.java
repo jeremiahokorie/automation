@@ -8,6 +8,7 @@ import com.automation.core.basepa.dto.response.EnvironmentResponse;
 import com.automation.core.basepa.dto.response.EnvironmentSummaryResponse;
 import com.automation.core.basepa.model.EnvironmentApplication;
 import com.automation.core.basepa.repository.EnvironmentRepository;
+import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.service.ApplicationTrackingService;
 import com.automation.util.PermitUtil;
@@ -66,107 +67,191 @@ public class EnvironmentServiceImpl implements EnvironmentService {
     private final UserRepository userRepository;
     private final FileStorageUtil fileStorageUtil;
     private final ApplicationTrackingService trackingService;
+    private final ApplicationNotificationService applicationNotificationService;
 
     @Override
     public EnvironmentResponse apply(EnvironmentRequest environmentRequest) {
         EnvironmentApplication appyPermit = environmentRepository.findByemail(environmentRequest.getEmail());
 
-        // Step 2: Build payment request
-//        PaymentRequest paymentRequest = PaymentRequest.builder()
-//                .amount(15000)
-//                .bearer(1)
-//                .callbackUrl("https://bauchi-mda.netlify.app/")
-//                .channels(List.of("card", "bank"))
-//                .customerFirstName(environmentRequest.getApplicantName())
-//                .customerLastName(environmentRequest.getApplicantName())
-//                .customerPhoneNumber(environmentRequest.getPhone())
-//                .email(environmentRequest.getEmail())
-//                .build();
+        if (appyPermit != null) { throw new ResourceNotFoundException("Resource Not Found"); }
+        appyPermit = new EnvironmentApplication();
+        appyPermit.setEmail(environmentRequest.getEmail());
+        appyPermit.setAddress(environmentRequest.getAddress());
+        appyPermit.setApplicationDate(LocalDate.now());
+        appyPermit.setContactPerson(environmentRequest.getContactPerson());
+        appyPermit.setApplicantName(environmentRequest.getApplicantName());
+        appyPermit.setFacilityAddress(environmentRequest.getFacilityAddress());
+        appyPermit.setFacilityName(environmentRequest.getFacilityName());
+        appyPermit.setStatus(Status.PENDING);
+        appyPermit.setPermitType(environmentRequest.getPermitType());
+        appyPermit.setWasteDescription(environmentRequest.getWasteDescription());
+        appyPermit.setPhone(environmentRequest.getPhone());
+        appyPermit.setIndustryType(environmentRequest.getIndustryType());
+        appyPermit.setWasteQuantity(environmentRequest.getWasteQuantity());
+        appyPermit.setOperationalLicenseNumber(
+                environmentRequest.getOperationalLicenseNumber()
+        );
+        appyPermit.setHasEnvironmentalAudit(true);
+        appyPermit.setIsPayed(true);
+        appyPermit.setDisposalFrequency(environmentRequest.getDisposalFrequency());
+        appyPermit.setDisposalMethod(environmentRequest.getDisposalMethod());
+        appyPermit.setWasteSource(SourceOfWaste.HOUSEHOLD);
+        appyPermit.setCreatedBy(getCurrentUser());
 
-        // Step 3: Call the payment gateway
-//        ResponseEntity<String> paymentResponse = paymentService.initializePayment(paymentRequest);
-//        if (paymentResponse.getStatusCode() != HttpStatus.OK) {
-//            throw new GlobalException("Unable to initiate payment");
-//        }
+        // Save application
+        appyPermit = environmentRepository.save(appyPermit);
 
-        // Step 4: Parse the response JSON
-        //            ObjectMapper mapper = new ObjectMapper();
-//            JsonNode root = mapper.readTree(paymentResponse.getBody());
-//            int status = root.path("status").asInt();
-//            if (status != 200) {
-//                throw new GlobalException("Payment failed to initialize");
-//            }
-//            String authorizationUrl = root.path("data").path("authorizationUrl").asText();
-//            log.info("Authorization URL: {}", authorizationUrl);
+        // Register application in centralized tracking
+        trackingService.registerApplication(
+                "BASEPA_ENV",
+                appyPermit.getId(),
+                appyPermit.getCreatedBy()
+        );
 
-        if (appyPermit == null) {
-            appyPermit = new EnvironmentApplication();
-            appyPermit.setEmail(environmentRequest.getEmail());
-            appyPermit.setAddress(environmentRequest.getAddress());
-            appyPermit.setApplicationDate(LocalDate.now());
-            appyPermit.setContactPerson(environmentRequest.getContactPerson());
-            appyPermit.setApplicantName(environmentRequest.getApplicantName());
-            appyPermit.setFacilityAddress(environmentRequest.getFacilityAddress());
-            appyPermit.setFacilityName(environmentRequest.getFacilityName());
-            appyPermit.setStatus(Status.PENDING);
-            appyPermit.setPermitType(environmentRequest.getPermitType());
-            appyPermit.setWasteDescription(environmentRequest.getWasteDescription());
-            appyPermit.setPhone(environmentRequest.getPhone());
-//            appyPermit.setAuthorizationUrl(authorizationUrl);
-            appyPermit.setIndustryType(environmentRequest.getIndustryType());
-            appyPermit.setWasteQuantity(environmentRequest.getWasteQuantity());
-            appyPermit.setOperationalLicenseNumber(environmentRequest.getOperationalLicenseNumber());
-            appyPermit.setHasEnvironmentalAudit(true);
-            appyPermit.setIsPayed(true);
-            appyPermit.setDisposalFrequency(environmentRequest.getDisposalFrequency());
-            appyPermit.setDisposalMethod(environmentRequest.getDisposalMethod());
+        // Create inspection record
+        Inspection inspection = new Inspection();
 
-            appyPermit.setWasteSource(SourceOfWaste.HOUSEHOLD);
-            appyPermit.setCreatedBy(getCurrentUser());
-            environmentRepository.save(appyPermit);
+        inspection.setRequestId(UUID.randomUUID());
+        inspection.setSourceService("APPLICATION PERMIT");
+        inspection.setStatus(Status.PENDING);
+        inspection.setCreatedAt(LocalDateTime.now());
+        inspection.setApplicantName(environmentRequest.getApplicantName());
+        inspection.setApplicationType(environmentRequest.getIndustryType());
+        inspection.setEnvironment(appyPermit);
 
-            // Register in centralized tracking
-            trackingService.registerApplication("BASEPA_ENV", appyPermit.getId(), appyPermit.getCreatedBy());
+        inspectionRepository.save(inspection);
 
-
-            Inspection inspection = new Inspection();
-            inspection.setRequestId(UUID.randomUUID());
-            inspection.setSourceService("APPLICATION PERMIT");
-            inspection.setStatus(Status.PENDING);
-            inspection.setCreatedAt(LocalDateTime.now());
-            inspection.setApplicantName(environmentRequest.getApplicantName());
-            inspection.setApplicationType(environmentRequest.getIndustryType());
-            inspection.setEnvironment(appyPermit);
-            inspectionRepository.save(inspection);
-
-        }
-        else {
-            throw new ResourceNotFoundException("Resource Not Found");
-        }
+        // Send successful application notification
+        applicationNotificationService.sendApplicationSubmittedEmail(
+                appyPermit.getEmail(),
+                appyPermit.getApplicantName(),
+                "Environmental Permit",
+                String.valueOf(appyPermit.getId()),
+                appyPermit.getApplicationDate(),
+                appyPermit.getStatus().name()
+        );
 
         return EnvironmentResponse.builder()
-                .email(environmentRequest.getEmail())
-                .address(environmentRequest.getAddress())
-                .applicantName(environmentRequest.getApplicantName())
-                .disposalLocation(environmentRequest.getDisposalLocation())
-                .disposalMethod(environmentRequest.getDisposalMethod())
-                .facilityName(environmentRequest.getFacilityName())
-                .permitType(environmentRequest.getPermitType())
-                .wasteSource(environmentRequest.getWasteSource())
-                .applicationDate(environmentRequest.getApplicationDate())
-                .status(environmentRequest.getStatus())
-                .wasteQuantity(environmentRequest.getWasteQuantity())
-                .disposalFrequency(environmentRequest.getDisposalFrequency())
-                .wasteDescription(environmentRequest.getWasteDescription())
-                .phone(environmentRequest.getPhone())
-                .industryType(environmentRequest.getIndustryType())
-                .operationalLicenseNumber(environmentRequest.getOperationalLicenseNumber())
-                .contactPerson(environmentRequest.getContactPerson())
-                .facilityAddress(environmentRequest.getFacilityAddress())
-//                .authorizationUrl(authorizationUrl)
-                .hasEnvironmentalAudit(environmentRequest.getHasEnvironmentalAudit())
+                .email(appyPermit.getEmail())
+                .address(appyPermit.getAddress())
+                .applicantName(appyPermit.getApplicantName())
+                .disposalMethod(appyPermit.getDisposalMethod())
+                .facilityName(appyPermit.getFacilityName())
+                .permitType(appyPermit.getPermitType())
+                .applicationDate(appyPermit.getApplicationDate())
+                .status(appyPermit.getStatus())
+                .wasteQuantity(appyPermit.getWasteQuantity())
+                .disposalFrequency(appyPermit.getDisposalFrequency())
+                .wasteDescription(appyPermit.getWasteDescription())
+                .phone(appyPermit.getPhone())
+                .industryType(appyPermit.getIndustryType())
+                .operationalLicenseNumber(
+                        appyPermit.getOperationalLicenseNumber()
+                )
+                .contactPerson(appyPermit.getContactPerson())
+                .facilityAddress(appyPermit.getFacilityAddress())
                 .build();
     }
+//    @Override
+//    public EnvironmentResponse apply(EnvironmentRequest environmentRequest) {
+//        EnvironmentApplication appyPermit = environmentRepository.findByemail(environmentRequest.getEmail());
+//
+//        // Step 2: Build payment request
+////        PaymentRequest paymentRequest = PaymentRequest.builder()
+////                .amount(15000)
+////                .bearer(1)
+////                .callbackUrl("https://bauchi-mda.netlify.app/")
+////                .channels(List.of("card", "bank"))
+////                .customerFirstName(environmentRequest.getApplicantName())
+////                .customerLastName(environmentRequest.getApplicantName())
+////                .customerPhoneNumber(environmentRequest.getPhone())
+////                .email(environmentRequest.getEmail())
+////                .build();
+//
+//        // Step 3: Call the payment gateway
+////        ResponseEntity<String> paymentResponse = paymentService.initializePayment(paymentRequest);
+////        if (paymentResponse.getStatusCode() != HttpStatus.OK) {
+////            throw new GlobalException("Unable to initiate payment");
+////        }
+//
+//        // Step 4: Parse the response JSON
+//        //            ObjectMapper mapper = new ObjectMapper();
+////            JsonNode root = mapper.readTree(paymentResponse.getBody());
+////            int status = root.path("status").asInt();
+////            if (status != 200) {
+////                throw new GlobalException("Payment failed to initialize");
+////            }
+////            String authorizationUrl = root.path("data").path("authorizationUrl").asText();
+////            log.info("Authorization URL: {}", authorizationUrl);
+//
+//        if (appyPermit == null) {
+//            appyPermit = new EnvironmentApplication();
+//            appyPermit.setEmail(environmentRequest.getEmail());
+//            appyPermit.setAddress(environmentRequest.getAddress());
+//            appyPermit.setApplicationDate(LocalDate.now());
+//            appyPermit.setContactPerson(environmentRequest.getContactPerson());
+//            appyPermit.setApplicantName(environmentRequest.getApplicantName());
+//            appyPermit.setFacilityAddress(environmentRequest.getFacilityAddress());
+//            appyPermit.setFacilityName(environmentRequest.getFacilityName());
+//            appyPermit.setStatus(Status.PENDING);
+//            appyPermit.setPermitType(environmentRequest.getPermitType());
+//            appyPermit.setWasteDescription(environmentRequest.getWasteDescription());
+//            appyPermit.setPhone(environmentRequest.getPhone());
+////            appyPermit.setAuthorizationUrl(authorizationUrl);
+//            appyPermit.setIndustryType(environmentRequest.getIndustryType());
+//            appyPermit.setWasteQuantity(environmentRequest.getWasteQuantity());
+//            appyPermit.setOperationalLicenseNumber(environmentRequest.getOperationalLicenseNumber());
+//            appyPermit.setHasEnvironmentalAudit(true);
+//            appyPermit.setIsPayed(true);
+//            appyPermit.setDisposalFrequency(environmentRequest.getDisposalFrequency());
+//            appyPermit.setDisposalMethod(environmentRequest.getDisposalMethod());
+//
+//            appyPermit.setWasteSource(SourceOfWaste.HOUSEHOLD);
+//            appyPermit.setCreatedBy(getCurrentUser());
+//            environmentRepository.save(appyPermit);
+//
+//            // Register in centralized tracking
+//            trackingService.registerApplication("BASEPA_ENV", appyPermit.getId(), appyPermit.getCreatedBy());
+//
+//
+//            Inspection inspection = new Inspection();
+//            inspection.setRequestId(UUID.randomUUID());
+//            inspection.setSourceService("APPLICATION PERMIT");
+//            inspection.setStatus(Status.PENDING);
+//            inspection.setCreatedAt(LocalDateTime.now());
+//            inspection.setApplicantName(environmentRequest.getApplicantName());
+//            inspection.setApplicationType(environmentRequest.getIndustryType());
+//            inspection.setEnvironment(appyPermit);
+//            inspectionRepository.save(inspection);
+//
+//        }
+//        else {
+//            throw new ResourceNotFoundException("Resource Not Found");
+//        }
+//
+//        return EnvironmentResponse.builder()
+//                .email(environmentRequest.getEmail())
+//                .address(environmentRequest.getAddress())
+//                .applicantName(environmentRequest.getApplicantName())
+//                .disposalLocation(environmentRequest.getDisposalLocation())
+//                .disposalMethod(environmentRequest.getDisposalMethod())
+//                .facilityName(environmentRequest.getFacilityName())
+//                .permitType(environmentRequest.getPermitType())
+//                .wasteSource(environmentRequest.getWasteSource())
+//                .applicationDate(environmentRequest.getApplicationDate())
+//                .status(environmentRequest.getStatus())
+//                .wasteQuantity(environmentRequest.getWasteQuantity())
+//                .disposalFrequency(environmentRequest.getDisposalFrequency())
+//                .wasteDescription(environmentRequest.getWasteDescription())
+//                .phone(environmentRequest.getPhone())
+//                .industryType(environmentRequest.getIndustryType())
+//                .operationalLicenseNumber(environmentRequest.getOperationalLicenseNumber())
+//                .contactPerson(environmentRequest.getContactPerson())
+//                .facilityAddress(environmentRequest.getFacilityAddress())
+////                .authorizationUrl(authorizationUrl)
+//                .hasEnvironmentalAudit(environmentRequest.getHasEnvironmentalAudit())
+//                .build();
+//    }
 
     @Override
     public List<EnvironmentResponse> getAll() {
