@@ -1,6 +1,7 @@
 package com.automation.core.global.model;
 
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.annotations.ApiParam;
 import jakarta.persistence.*;
 import com.automation.core.lga.model.Ward;
@@ -33,6 +34,7 @@ public class User implements Serializable {
     private String firstName;
     @Column(name = "lastName")
     private String lastName;
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
     @Column(name = "password")
     private String password;
     @Column(name = "email")
@@ -43,10 +45,8 @@ public class User implements Serializable {
     private String phoneNumber;
     @Column(name = "address")
     private String address;
-
     @Column(name = "street")
     private String street;
-
     @Column(name = "city")
     private String city;
     private String state;

@@ -11,14 +11,18 @@ import com.automation.core.education.repository.SchoolRegistrationRepository;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
+import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
 import com.automation.core.inspection.dto.request.InspectionRequest;
 import com.automation.core.inspection.service.InspectionService.InspectionService;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.service.ApplicationTrackingService;
+import com.automation.events.EmailNotificationEvent;
 import com.automation.util.enums.Status;
 import com.automation.util.SecurityUtils;
+import com.google.common.collect.ImmutableMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -37,6 +41,7 @@ public class EducationServiceImpl implements EducationService {
     private final ApplicationTrackingService trackingService;
     private final UserRepository userRepository;
     private final InspectionService inspectionService;
+    private final ApplicationEventPublisher publisher;
 
     @Override
     @Transactional
@@ -59,6 +64,7 @@ public class EducationServiceImpl implements EducationService {
 
             // Trigger Inspection
             createInspectionRequest(school.getSchoolName(), "SCHOOL", school);
+            publisher.publishEvent(new EmailNotificationEvent(this, "request", ImmutableMap.of("recipient", school.getEmail(), "name", school.getSchoolName() + "  " + school.getOwnerName())));
             return mapToResponse(school);
 
         } catch (Exception e) {

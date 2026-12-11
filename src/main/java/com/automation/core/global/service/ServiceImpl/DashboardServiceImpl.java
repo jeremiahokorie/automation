@@ -2,10 +2,12 @@ package com.automation.core.global.service.ServiceImpl;
 
 import com.automation.core.basepa.repository.EnvironmentRepository;
 import com.automation.core.commerce.repository.BusinessRepository;
+import com.automation.core.education.repository.SchoolRegistrationRepository;
 import com.automation.core.education.service.EducationService;
 import com.automation.core.education.dto.response.EducationSummaryResponse;
 import com.automation.core.global.dto.response.DashboardResponse;
 import com.automation.core.global.service.UserService.DashboardService;
+import com.automation.core.health.repository.HealthFacilityRegistrationRepository;
 import com.automation.core.health.service.HealthService;
 import com.automation.core.health.dto.response.HealthSummaryResponse;
 import com.automation.core.lands.repository.CertificateOfOccupancyRepository;
@@ -15,9 +17,11 @@ import com.automation.core.mda.repository.mdaRepository;
 import com.automation.util.enums.Status;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @RequiredArgsConstructor
 @Service
+@Transactional(readOnly = true)
 public class DashboardServiceImpl implements DashboardService {
     private final EnvironmentRepository environmentRepository;
     private final BusinessRepository businessRepository;
@@ -27,10 +31,21 @@ public class DashboardServiceImpl implements DashboardService {
     private final CertificateOfOccupancyRepository certificateRepository;
     private final EducationService educationService;
     private final HealthService healthService;
+    private final SchoolRegistrationRepository schoolRepository;
+    private final HealthFacilityRegistrationRepository healthRepository;
+
+
 
     @Override
     public DashboardResponse getDashboardSummary() {
         DashboardResponse response = new DashboardResponse();
+
+        long environment = environmentRepository.count();
+        long business    = businessRepository.count();
+        long health  = healthRepository.count();
+        long education =  schoolRepository.count();
+
+        long total = environment + business + health + education;
         response.setTotalApprovedCofO((int) certificateRepository.countByStatus(Status.APPROVED));
         response.setTotalRejectedCofO((int) certificateRepository.countByStatus(Status.REJECTED));
         response.setTotalRegisteredBusiness(Math.toIntExact(businessRepository.count()));
@@ -41,10 +56,17 @@ public class DashboardServiceImpl implements DashboardService {
         response.setPendingGroundRent((int) groundRentRepository.countByStatus(Status.PENDING));
         response.setApprovedGroundRent((int) groundRentRepository.countByStatus(Status.APPROVED));
         response.setPendingBusinessRegistration((int) businessRepository.countByStatus(Status.PENDING));
+        response.setTotalApprovedHealthFacilities((int) healthRepository.countByStatus(Status.APPROVED));
+        response.setTotalRejectedBusiness((int) businessRepository.countByStatus(Status.REJECTED));
+        response.setTotalRejectedEnvironmental((int) environmentRepository.countByStatus(Status.REJECTED));
+        response.setTotalApprovedBusiness((int) businessRepository.countByStatus(Status.APPROVED));
+        response.setApprovedEnvironmental((int) environmentRepository.countByStatus(Status.APPROVED));
+        response.setTotalRegisteredApplications(Math.toIntExact(total));
 
         EducationSummaryResponse eduSummary = educationService.getEducationSummary();
         response.setTotalRegisteredSchools((int) eduSummary.getTotalRegistered());
-        response.setPendingSchools((int) eduSummary.getPending());
+        //response.setPendingSchools((int) eduSummary.getPending());
+        response.setPendingSchools((int) schoolRepository.countByStatus(Status.PENDING));
         response.setApprovedSchools((int) eduSummary.getApproved());
         response.setRejectedSchools((int) eduSummary.getRejected());
 
