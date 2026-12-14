@@ -1,5 +1,7 @@
 package com.automation.core.basepa.repository;
 
+import java.time.LocalDateTime;
+import org.springframework.data.jpa.repository.Query;
 import com.automation.core.basepa.model.EnvironmentApplication;
 import com.automation.core.commerce.model.BusinessRegistration;
 import com.automation.core.global.model.User;
@@ -32,8 +34,15 @@ public interface EnvironmentRepository extends JpaRepository<EnvironmentApplicat
 
     Page<EnvironmentApplication> findByCreatedBy(User user, Pageable pageable);
 
-    List<EnvironmentApplication> findByStatusAndCreatedAtBetween(Status status, java.time.LocalDateTime start, java.time.LocalDateTime end);
-    List<EnvironmentApplication> findByCreatedByAndStatusAndCreatedAtBetween(User user, Status status, java.time.LocalDateTime start, java.time.LocalDateTime end);
-    List<EnvironmentApplication> findByCreatedAtBetween(java.time.LocalDateTime start, java.time.LocalDateTime end);
-    List<EnvironmentApplication> findByCreatedByAndCreatedAtBetween(User user, java.time.LocalDateTime start, java.time.LocalDateTime end);
+    /** Columns match BasepaReportProvider. A null filter is ignored. */
+    @Query("""
+            SELECT e.applicantName, e.facilityName, e.industryType, e.permitType, e.phone, e.email, e.status, e.createdAt, e.expiresAt
+            FROM EnvironmentApplication e
+            WHERE (:ownerId IS NULL OR e.createdBy.id = :ownerId)
+              AND (:status IS NULL OR e.status = :status)
+              AND (:start IS NULL OR e.createdAt >= :start)
+              AND (:end IS NULL OR e.createdAt < :end)
+            ORDER BY e.id DESC
+            """)
+    Page<Object[]> findReportRows(Long ownerId, Status status, LocalDateTime start, LocalDateTime end, Pageable pageable);
 }

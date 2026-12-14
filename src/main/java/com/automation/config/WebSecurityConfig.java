@@ -3,6 +3,7 @@ package com.automation.config;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
@@ -114,7 +115,6 @@ public class WebSecurityConfig{
                                         "api/reports/**",
                                         "/inspection/**",
                                         "/wards/**",
-                                        "/api/reporting/**",
                                         "/local-governments/**",
                                         "/revenue/**",
                                         "/api/tracking/**",
@@ -167,6 +167,8 @@ public class WebSecurityConfig{
         configuration.setAllowedOrigins(List.of("https://bauchi-mda.netlify.app", "http://localhost:9001", "http://localhost:8082","http://localhost:8081","http://localhost:5173","http://localhost:5174"));
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("*"));
+        // Lets the portal read the file name of downloads
+        configuration.setExposedHeaders(List.of(HttpHeaders.CONTENT_DISPOSITION));
         configuration.setAllowCredentials(true);
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);

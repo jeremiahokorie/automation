@@ -28,7 +28,7 @@ Code lives in `com.automation`. Each domain under `core/` (`abiaid`, `basepa` (e
 
 ### Application lifecycle and payment
 
-`ApplicationWorkflowService` (`core/inspection/service`) is the only place that opens an application, marks it paid, changes its status or issues a permit: submitted (`UNPAID`) → `PAID` → reviewed by an officer → approved by a super admin → permit PDF. Domain services save their entity and call `open(...)`; their approve/reject methods delegate to `changeStatus(...)`. Never set an entity's status directly, as that bypasses the payment and role checks.
+`ApplicationWorkflowService` (`core/inspection/service`) is the only place that opens an application, marks it paid, changes its status or issues a permit (`getPermit` rebuilds the PDF if the stored file is gone): submitted (`UNPAID`) → `PAID` → reviewed by an officer → approved by a super admin → permit PDF. Domain services save their entity and call `open(...)`; their approve/reject methods delegate to `changeStatus(...)`. Never set an entity's status directly, as that bypasses the payment and role checks.
 
 To add a payable service: add a `ServiceType`, a relation on `Inspection`, and branches in `ApplicationWorkflowService` (`updateApplication`, `generateOtherPermit`). The `ServiceType` name is both the tracking `serviceId` and the `revenueHeadCode` that holds its fee.
 
@@ -50,7 +50,9 @@ Stateless JWT. URL rules are in `WebSecurityConfig`, where the first match wins:
 
 ### Reporting
 
-`ReportingDispatcher` maps `ReportSource` to `ReportProvider` beans. To add a report, add an enum value and a `@Service` provider in `core/reporting/provider/impl`. Return DTOs rather than entities, which cause circular-reference failures in JSON.
+`ReportingDispatcher` maps `ReportSource` to `ReportProvider` beans. A provider only returns a `ReportTable` (columns and rows); `ReportRenderer` turns any table into PDF, Excel, CSV or JSON. To add a report, add an enum value and a `@Service` provider in `core/reporting/provider/impl`, backed by a paged query whose selected fields are in column order.
+
+`CentralReportingService` decides whose data is included: callers with `REPORT_GEN` or an admin role see everyone's, all others only their own. Providers must apply the `ownerId` they receive, or return true from `isStaffOnly()`. Land Certificate of Occupancy, ground rent and statutory reports are separate (`/api/report/lands`).
 
 ### File storage
 

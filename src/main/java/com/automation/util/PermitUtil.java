@@ -14,7 +14,7 @@ import java.time.format.DateTimeFormatter;
 
 public class PermitUtil {
 
-    public static byte[] generateBusinessPremisesPermit(BusinessRegistration registration) {
+    public static byte[] generateBusinessPremisesPermit(BusinessRegistration registration, LocalDate issuedOn) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Document document = new Document(PageSize.A4);
             PdfWriter.getInstance(document, out);
@@ -44,7 +44,7 @@ public class PermitUtil {
             addCell(table, "Address:", registration.getAddress(), labelFont, valueFont);
             addCell(table, "Phone:", registration.getPhone(), labelFont, valueFont);
             addCell(table, "Email:", registration.getEmail(), labelFont, valueFont);
-            addCell(table, "Date Issued:", LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), labelFont, valueFont);
+            addCell(table, "Date Issued:", issuedOn.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), labelFont, valueFont);
             addCell(table, "Validity:", "1 Year", labelFont, valueFont);
 
             document.add(table);
@@ -95,7 +95,7 @@ public class PermitUtil {
         table.addCell(valueCell);
     }
 
-    public static byte[] generateEnvironmentPermit(com.automation.core.basepa.model.EnvironmentApplication registration) {
+    public static byte[] generateEnvironmentPermit(com.automation.core.basepa.model.EnvironmentApplication registration, LocalDate issuedOn) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Document document = new Document(PageSize.A4);
             PdfWriter.getInstance(document, out);
@@ -124,7 +124,7 @@ public class PermitUtil {
             addCell(table, "Permit Type:", registration.getPermitType() != null ? registration.getPermitType().toString() : "N/A", labelFont, valueFont);
             addCell(table, "Waste Description:", registration.getWasteDescription(), labelFont, valueFont);
             addCell(table, "Operational License:", registration.getOperationalLicenseNumber(), labelFont, valueFont);
-            addCell(table, "Date Issued:", LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), labelFont, valueFont);
+            addCell(table, "Date Issued:", issuedOn.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), labelFont, valueFont);
 
             document.add(table);
             document.add(new Paragraph("\n\n"));
@@ -160,7 +160,7 @@ public class PermitUtil {
     }
 
     /** A one-page licence for services without a dedicated layout. */
-    public static byte[] generateLicence(String ministry, String title, Map<String, String> details) {
+    public static byte[] generateLicence(String ministry, String title, Map<String, String> details, LocalDate issuedOn) {
         try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
             Document document = new Document(PageSize.A4);
             PdfWriter.getInstance(document, out);
@@ -179,7 +179,7 @@ public class PermitUtil {
             PdfPTable table = new PdfPTable(2);
             table.setWidthPercentage(100);
             details.forEach((label, value) -> addCell(table, label, value, labelFont, valueFont));
-            addCell(table, "Date Issued:", LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), labelFont, valueFont);
+            addCell(table, "Date Issued:", issuedOn.format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), labelFont, valueFont);
             document.add(table);
 
             document.add(new Paragraph("\n\n\n__________________________\nAuthorised Signatory", valueFont));

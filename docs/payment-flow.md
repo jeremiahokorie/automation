@@ -9,7 +9,7 @@ submit form ──> UNPAID ──Paystack──> PAID ──officer──> REVIE
 3. **Confirm.** Either the portal's callback page (`verify`) or Paystack's webhook confirms the payment, whichever arrives first. Both re-check with Paystack, and the amount and currency must match.
 4. **Review.** An officer can change the inspection status only once `paymentStatus` is `PAID`; before that the API returns 402.
 5. **Approve.** Only a super admin can approve, and only from `REVIEWED` or `VERIFIED`. Approval generates the permit.
-6. **Print.** The applicant opens `GET /api/tracking/{trackingReference}/permit`.
+6. **Print.** The applicant opens `GET /api/tracking/{trackingReference}/permit`. If the stored PDF is missing (for example after a redeployment, or for approvals made before permits were generated), it is rebuilt with the original issue date.
 
 Records created before online payment have a null `paymentStatus` and can be processed without paying.
 

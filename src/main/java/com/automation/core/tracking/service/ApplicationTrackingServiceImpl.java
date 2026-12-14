@@ -6,6 +6,7 @@ import com.automation.core.global.model.User;
 import com.automation.core.tracking.dto.response.*;
 import com.automation.core.tracking.enums.ActionType;
 import com.automation.core.tracking.enums.ApplicationStatus;
+import com.automation.core.tracking.enums.ServiceType;
 import com.automation.core.tracking.model.ApplicationTracking;
 import com.automation.core.tracking.model.ApplicationTrackingHistory;
 import com.automation.core.tracking.repository.ApplicationTrackingHistoryRepository;
@@ -198,18 +199,18 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
 
     @Override
     @Transactional(readOnly = true)
-    public String getPermitUrl(String trackingReference, User user) {
+    public ApplicationTracking getApprovedApplication(String trackingReference, User user) {
         ApplicationTracking tracking = trackingRepository.findByTrackingReference(trackingReference)
                 .filter(t -> t.getUser().getId().equals(user.getId()) || SecurityUtils.isAdminOrSuperAdmin())
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
-        if (tracking.getCurrentStatus() != ApplicationStatus.APPROVED || tracking.getPermitUrl() == null) {
+        if (tracking.getCurrentStatus() != ApplicationStatus.APPROVED) {
             throw new ResourceNotFoundException("No permit has been issued for this application yet");
         }
-        return tracking.getPermitUrl();
+        return tracking;
     }
 
     private static boolean isPermitAvailable(ApplicationTracking tracking) {
-        return tracking.getCurrentStatus() == ApplicationStatus.APPROVED && tracking.getPermitUrl() != null;
+        return tracking.getCurrentStatus() == ApplicationStatus.APPROVED && ServiceType.isKnown(tracking.getServiceId());
     }
 
     private void createHistoryEntry(ApplicationTracking tracking, ApplicationStatus status, String stage, String officer, String comment) {

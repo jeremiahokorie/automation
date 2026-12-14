@@ -3,7 +3,7 @@ package com.automation.core.tracking.controller;
 import org.springframework.http.MediaType;
 import org.springframework.http.HttpHeaders;
 import org.springframework.core.io.Resource;
-import com.automation.util.FileStorageUtil;
+import com.automation.core.inspection.service.ApplicationWorkflowService;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
 import com.automation.core.tracking.dto.response.*;
@@ -25,7 +25,7 @@ public class ApplicationTrackingController {
 
     private final ApplicationTrackingService trackingService;
     private final UserRepository userRepository;
-    private final FileStorageUtil fileStorageUtil;
+    private final ApplicationWorkflowService workflowService;
 
     @GetMapping("/my-applications")
     public ResponseEntity<Page<TrackingApplicationResponse>> getMyApplications(
@@ -48,7 +48,7 @@ public class ApplicationTrackingController {
 
     @GetMapping("/{trackingReference}/permit")
     public ResponseEntity<Resource> getPermit(@PathVariable String trackingReference) {
-        Resource permit = fileStorageUtil.load(trackingService.getPermitUrl(trackingReference, getCurrentUser()));
+        Resource permit = workflowService.getPermit(trackingReference, getCurrentUser());
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + trackingReference + ".pdf\"")

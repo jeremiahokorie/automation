@@ -9,6 +9,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
+import java.util.Optional;
 
 @Component
 public class FileStorageUtil {
@@ -28,10 +29,12 @@ public class FileStorageUtil {
 
     /** Opens a file by the URL that {@link #store} returned. */
     public Resource load(String url) {
+        return find(url).orElseThrow(() -> new ResourceNotFoundException("File not found"));
+    }
+
+    /** Like {@link #load}, for callers that can recover from a missing file. */
+    public Optional<Resource> find(String url) {
         Path file = rootLocation.resolve(Paths.get(url).getFileName());
-        if (!Files.isReadable(file)) {
-            throw new ResourceNotFoundException("File not found");
-        }
-        return new FileSystemResource(file);
+        return Files.isReadable(file) ? Optional.of(new FileSystemResource(file)) : Optional.empty();
     }
 }

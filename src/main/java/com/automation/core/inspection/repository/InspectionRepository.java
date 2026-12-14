@@ -21,4 +21,8 @@ public interface InspectionRepository extends JpaRepository<Inspection, Long> {
     Optional<Inspection> findFirstByEnvironmentIdOrderByIdDesc(Long id);
     Optional<Inspection> findFirstBySchoolRegistrationIdOrderByIdDesc(Long id);
     Optional<Inspection> findFirstByHealthFacilityRegistrationIdOrderByIdDesc(Long id);
+    Optional<Inspection> findFirstByLessonCentreRegistrationIdOrderByIdDesc(Long id);
+    Optional<Inspection> findFirstByResearchEthicalApprovalIdOrderByIdDesc(Long id);
+    Optional<Inspection> findFirstByCustomaryAllocationApplicationIdOrderByIdDesc(Long id);
+    Optional<Inspection> findFirstByStatutoryAllocationApplicationIdOrderByIdDesc(Long id);
 }

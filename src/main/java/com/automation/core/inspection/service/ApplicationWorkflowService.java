@@ -6,6 +6,7 @@ import com.automation.core.commerce.model.BusinessRegistration;
 import com.automation.core.commerce.repository.BusinessRepository;
 import com.automation.core.global.exception.ApiException;
 import com.automation.core.global.exception.GlobalException;
+import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
 import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
 import com.automation.core.inspection.model.Inspection;
@@ -17,6 +18,7 @@ import com.automation.core.tracking.enums.ActionType;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.enums.ServiceType;
 import com.automation.core.tracking.model.ApplicationTracking;
+import com.automation.core.tracking.repository.ApplicationTrackingHistoryRepository;
 import com.automation.core.tracking.repository.ApplicationTrackingRepository;
 import com.automation.core.tracking.service.ApplicationTrackingService;
 import com.automation.util.FileStorageUtil;
@@ -25,6 +27,8 @@ import com.automation.util.SecurityUtils;
 import com.automation.util.enums.Status;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.io.ByteArrayResource;
+import org.springframework.core.io.Resource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -52,6 +56,7 @@ public class ApplicationWorkflowService {
 
     private final InspectionRepository inspectionRepository;
     private final ApplicationTrackingRepository trackingRepository;
+    private final ApplicationTrackingHistoryRepository historyRepository;
     private final ApplicationTrackingService trackingService;
     private final ApplicationNotificationService notificationService;
     private final FeeService feeService;
@@ -137,6 +142,50 @@ public class ApplicationWorkflowService {
             trackingService.updateStatus(tracking.getTrackingReference(), toTrackingStatus(newStatus),
                     newStatus.name(), officer, comment);
         }, () -> log.warn("Inspection {} has no tracking record to update", inspection.getId()));
+    }
+
+    /**
+     * The permit for an approved application. The PDF is rebuilt if its file is missing, because local
+     * storage does not survive every deployment and older approvals never stored one.
+     */
+    @Transactional(readOnly = true)
+    public Resource getPermit(String trackingReference, User user) {
+        ApplicationTracking tracking = trackingService.getApprovedApplication(trackingReference, user);
+        return Optional.ofNullable(tracking.getPermitUrl())
+                .flatMap(fileStorageUtil::find)
+                .orElseGet(() -> rebuildPermit(tracking));
+    }
+
+    private Resource rebuildPermit(ApplicationTracking tracking) {
+        LocalDate issuedOn = historyRepository.findByTrackingIdOrderByCreatedAtAsc(tracking.getId()).stream()
+                .filter(entry -> entry.getStatus() == ApplicationStatus.APPROVED)
+                .map(entry -> entry.getCreatedAt().toLocalDate())
+                .reduce((first, last) -> last)
+                .orElseGet(() -> tracking.getUpdatedAt().toLocalDate());
+        return findInspection(tracking)
+                .map(inspection -> generatePermit(inspection, tracking.getTrackingReference(), issuedOn))
+                .map(ByteArrayResource::new)
+                .orElseThrow(() -> new ResourceNotFoundException("No permit is available for this application"));
+    }
+
+    /** A renewal takes over the inspection's trackingReference, so earlier applications are matched by ID. */
+    private Optional<Inspection> findInspection(ApplicationTracking tracking) {
+        Optional<Inspection> inspection = inspectionRepository.findByTrackingReference(tracking.getTrackingReference());
+        if (inspection.isPresent() || !ServiceType.isKnown(tracking.getServiceId())) {
+            return inspection;
+        }
+        Long id = tracking.getApplicationId();
+        return switch (ServiceType.valueOf(tracking.getServiceId())) {
+            case COMMERCE_BUSINESS, COMMERCE_BUSINESS_RENEWAL ->
+                    inspectionRepository.findFirstByBusinessRegistrationIdOrderByIdDesc(id);
+            case BASEPA_ENV, BASEPA_ENV_RENEWAL -> inspectionRepository.findFirstByEnvironmentIdOrderByIdDesc(id);
+            case SCHOOL_REG -> inspectionRepository.findFirstBySchoolRegistrationIdOrderByIdDesc(id);
+            case LESSON_CENTRE_REG -> inspectionRepository.findFirstByLessonCentreRegistrationIdOrderByIdDesc(id);
+            case HEALTH_FACILITY_REG -> inspectionRepository.findFirstByHealthFacilityRegistrationIdOrderByIdDesc(id);
+            case RESEARCH_ETHICS -> inspectionRepository.findFirstByResearchEthicalApprovalIdOrderByIdDesc(id);
+            case LANDS_CUSTOMARY -> inspectionRepository.findFirstByCustomaryAllocationApplicationIdOrderByIdDesc(id);
+            case LANDS_STATUTORY -> inspectionRepository.findFirstByStatutoryAllocationApplicationIdOrderByIdDesc(id);
+        };
     }
 
     /** Records created before trackingReference existed are matched by service and application ID. */
@@ -250,14 +299,7 @@ public class ApplicationWorkflowService {
 
     /** Generates and stores the permit PDF. Returns null for standalone inspections, which have no application. */
     private String issuePermit(Inspection inspection) {
-        byte[] pdf;
-        if (inspection.getBusinessRegistration() != null) {
-            pdf = PermitUtil.generateBusinessPremisesPermit(inspection.getBusinessRegistration());
-        } else if (inspection.getEnvironment() != null) {
-            pdf = PermitUtil.generateEnvironmentPermit(inspection.getEnvironment());
-        } else {
-            pdf = generateOtherPermit(inspection);
-        }
+        byte[] pdf = generatePermit(inspection, inspection.getTrackingReference(), LocalDate.now());
         if (pdf == null) {
             return null;
         }
@@ -269,9 +311,19 @@ public class ApplicationWorkflowService {
         }
     }
 
-    private byte[] generateOtherPermit(Inspection inspection) {
+    private byte[] generatePermit(Inspection inspection, String reference, LocalDate issuedOn) {
+        if (inspection.getBusinessRegistration() != null) {
+            return PermitUtil.generateBusinessPremisesPermit(inspection.getBusinessRegistration(), issuedOn);
+        }
+        if (inspection.getEnvironment() != null) {
+            return PermitUtil.generateEnvironmentPermit(inspection.getEnvironment(), issuedOn);
+        }
+        return generateOtherPermit(inspection, reference, issuedOn);
+    }
+
+    private byte[] generateOtherPermit(Inspection inspection, String reference, LocalDate issuedOn) {
         Map<String, String> details = new LinkedHashMap<>();
-        details.put("Reference:", inspection.getTrackingReference());
+        details.put("Reference:", reference);
 
         if (inspection.getSchoolRegistration() != null) {
             var school = inspection.getSchoolRegistration();
@@ -279,7 +331,7 @@ public class ApplicationWorkflowService {
             details.put("School Type:", school.getSchoolType());
             details.put("Proprietor:", school.getOwnerName());
             details.put("Address:", school.getAddress());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "SCHOOL REGISTRATION LICENCE", details);
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "SCHOOL REGISTRATION LICENCE", details, issuedOn);
         }
         if (inspection.getLessonCentreRegistration() != null) {
             var centre = inspection.getLessonCentreRegistration();
@@ -287,7 +339,7 @@ public class ApplicationWorkflowService {
             details.put("Specialization:", centre.getSubjectSpecialization());
             details.put("Proprietor:", centre.getOwnerName());
             details.put("Address:", centre.getAddress());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "LESSON CENTRE LICENCE", details);
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "LESSON CENTRE LICENCE", details, issuedOn);
         }
         if (inspection.getHealthFacilityRegistration() != null) {
             var facility = inspection.getHealthFacilityRegistration();
@@ -295,14 +347,14 @@ public class ApplicationWorkflowService {
             details.put("Facility Type:", facility.getFacilityType());
             details.put("Owner:", facility.getOwnerName());
             details.put("Address:", facility.getAddress());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", details);
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", details, issuedOn);
         }
         if (inspection.getResearchEthicalApproval() != null) {
             var research = inspection.getResearchEthicalApproval();
             details.put("Project Title:", research.getProjectTitle());
             details.put("Principal Investigator:", research.getPrincipalInvestigator());
             details.put("Institution:", research.getInstitution());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "RESEARCH ETHICAL APPROVAL", details);
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "RESEARCH ETHICAL APPROVAL", details, issuedOn);
         }
         if (inspection.getCustomaryAllocationApplication() != null) {
             var land = inspection.getCustomaryAllocationApplication();
@@ -310,7 +362,7 @@ public class ApplicationWorkflowService {
             details.put("Purpose:", land.getLandPurpose());
             details.put("Land Location:", land.getExistingLandLocation());
             details.put("LGA:", land.getLga());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "CUSTOMARY LAND ALLOCATION APPROVAL", details);
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "CUSTOMARY LAND ALLOCATION APPROVAL", details, issuedOn);
         }
         if (inspection.getStatutoryAllocationApplication() != null) {
             var land = inspection.getStatutoryAllocationApplication();
@@ -318,7 +370,7 @@ public class ApplicationWorkflowService {
             details.put("Application Number:", land.getApplicationNo());
             details.put("Plot Type:", land.getPlotType());
             details.put("LGA:", land.getLga());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "STATUTORY LAND ALLOCATION APPROVAL", details);
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "STATUTORY LAND ALLOCATION APPROVAL", details, issuedOn);
         }
         return null;
     }

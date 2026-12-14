@@ -3,6 +3,7 @@ package com.automation.core.tracking.service;
 import com.automation.core.global.model.User;
 import com.automation.core.tracking.enums.ActionType;
 import com.automation.core.tracking.enums.ApplicationStatus;
+import com.automation.core.tracking.model.ApplicationTracking;
 import com.automation.core.tracking.dto.response.TrackingApplicationResponse;
 import com.automation.core.tracking.dto.response.TrackingDetailsResponse;
 import com.automation.core.tracking.dto.response.TrackingSummaryResponse;
@@ -22,8 +23,8 @@ public interface ApplicationTrackingService {
     TrackingDetailsResponse getTrackingDetails(String trackingReference, User user);
     TrackingSummaryResponse getTrackingSummary(User user);
 
-    /** Stored location of the issued permit. Available to the applicant and to admins. */
-    String getPermitUrl(String trackingReference, User user);
+    /** Finds an approved application whose permit this user may open: their own, or any for admins. */
+    ApplicationTracking getApprovedApplication(String trackingReference, User user);
 
     // Filter Data methods
     java.util.List<com.automation.core.mda.dto.response.mdaResponse> getAllMDAs();

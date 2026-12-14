@@ -3,6 +3,8 @@ package com.automation.core.tracking.enums;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
+import java.util.Arrays;
+
 /**
  * Applications that go through payment, inspection and approval.
  * The constant name is both the tracking serviceId and the revenueHeadCode that holds the fee.
@@ -22,4 +24,13 @@ public enum ServiceType {
     LANDS_STATUTORY("Statutory Land Allocation");
 
     private final String label;
+
+    public static boolean isKnown(String serviceId) {
+        return Arrays.stream(values()).anyMatch(type -> type.name().equals(serviceId));
+    }
+
+    /** Falls back to the raw ID for services outside this flow, such as ABIA_ID. */
+    public static String labelOf(String serviceId) {
+        return isKnown(serviceId) ? valueOf(serviceId).label : serviceId;
+    }
 }

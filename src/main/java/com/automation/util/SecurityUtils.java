@@ -4,6 +4,8 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.util.Set;
+
 /**
  * Utility class for retrieving the currently authenticated user's identity and roles.
  */
@@ -24,6 +26,16 @@ public class SecurityUtils {
 
     /** For {@code @PreAuthorize} on endpoints that process applications. */
     public static final String IS_OFFICER = "hasAnyAuthority('INSP_W', 'INSP_A', 'ROLE_SUPERADMIN', 'ROLE_SUPER_USER', 'ROLE_ADMIN', 'ROLE_STAFF', 'ROLE_OFFICER')";
+
+    /** For {@code @PreAuthorize} on reports that cover every applicant. */
+    public static final String CAN_VIEW_ALL_REPORTS = "hasAnyAuthority('REPORT_GEN', 'ROLE_SUPERADMIN', 'ROLE_SUPER_USER', 'ROLE_ADMIN')";
+
+    public static boolean canViewAllReports() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .anyMatch(Set.of("REPORT_GEN", "ROLE_SUPERADMIN", "ROLE_SUPER_USER", "ROLE_ADMIN")::contains);
+    }
 
     public static boolean isSuperAdmin() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();

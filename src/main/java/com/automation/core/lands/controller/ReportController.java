@@ -7,6 +7,7 @@ import com.automation.core.lands.service.service.GroundRentService;
 import com.automation.core.lands.service.service.LandApplicationService;
 import com.automation.core.lands.service.service.StatutoryAllocationService;
 import com.automation.core.lands.service.serviceImpl.ReportDispatcher;
+import com.automation.util.SecurityUtils;
 import com.automation.util.enums.LandApplicationType;
 import com.automation.util.enums.ReportType;
 import lombok.RequiredArgsConstructor;
@@ -14,6 +15,7 @@ import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
@@ -21,6 +23,7 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api/report/lands")
+@PreAuthorize(SecurityUtils.CAN_VIEW_ALL_REPORTS)
 @RequiredArgsConstructor
 public class ReportController {
     private final StatutoryAllocationService statutoryAllocationService;
