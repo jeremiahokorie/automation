@@ -1,5 +1,11 @@
 package com.automation.core.commerce.service.serviceImpl;
 
+import org.springframework.transaction.annotation.Transactional;
+import com.automation.util.SecurityUtils;
+import com.automation.core.global.exception.ApiException;
+import com.automation.core.tracking.enums.ServiceType;
+import com.automation.core.inspection.service.ApplicationWorkflowService;
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.core.commerce.dto.request.ApprovalandRejectRequest;
 import com.automation.core.commerce.dto.request.BusinessRegistrationRequest;
 import com.automation.core.commerce.dto.request.BusinessRenewalRequest;
@@ -17,35 +23,21 @@ import com.automation.core.global.exception.GlobalException;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
-import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
-import com.automation.core.tracking.enums.ApplicationStatus;
-import com.automation.core.tracking.service.ApplicationTrackingService;
-import com.automation.core.inspection.dto.request.InspectionRequest;
 import com.automation.core.inspection.model.Inspection;
 import com.automation.core.inspection.repository.InspectionRepository;
-import com.automation.core.inspection.service.InspectionService.InspectionService;
-import com.automation.core.payment.dto.request.PaymentRequest;
-import com.automation.core.payment.service.PaymentService;
 import com.automation.util.enums.Status;
-import com.automation.util.PermitUtil;
-import com.automation.util.FileStorageUtil;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
@@ -53,15 +45,13 @@ import java.util.stream.Collectors;
 public class BusinessRegistrationServiceImpl implements BusinessRegistrationService {
     private final BusinessRepository businessRepository;
     private final BusinessTypeRepository businessTypeRepository;
-    private final PaymentService paymentService;
     private final InspectionRepository inspectionRepository;
     private final UserRepository userRepository;
-    private final FileStorageUtil fileStorageUtil;
-    private final ApplicationTrackingService trackingService;
-    private final ApplicationNotificationService applicationNotificationService;
+    private final ApplicationWorkflowService workflowService;
 
 
     @Override
+    @Transactional
     public BusinessRegistrationResponse register(
             BusinessRegistrationRequest businessRegistrationRequest) {
 
@@ -87,22 +77,6 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         if (businessRegistration != null) {
             throw new GlobalException("Business already exists");
         }
-
-        // Build payment request
-        PaymentRequest paymentRequest = PaymentRequest.builder()
-                .amount(15000)
-                .bearer(1)
-                .callbackUrl("https://bauchi-mda.netlify.app/")
-                .channels(List.of("card", "bank"))
-                .customerFirstName(businessRegistrationRequest.getOwnerName())
-                .customerLastName(businessRegistrationRequest.getOwnerName())
-                .customerPhoneNumber(businessRegistrationRequest.getPhone())
-                .email(businessRegistrationRequest.getEmail())
-                .build();
-
-        // Call payment gateway
-        // ResponseEntity<String> paymentResponse =
-        //         paymentService.initializePayment(paymentRequest);
 
         // Create business registration
         businessRegistration = new BusinessRegistration();
@@ -132,47 +106,20 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         businessRegistration.setOwnerName( businessRegistrationRequest.getOwnerName() );
         businessRegistration.setDateRegistered(LocalDate.now());
         businessRegistration.setIsPayed(false);
+        // Provisional: reset when the permit is issued (the column is NOT NULL)
+        businessRegistration.setExpiresAt(LocalDateTime.now().plusYears(1));
         businessRegistration.setCreatedBy(getCurrentUser());
 
         // Save business registration
         businessRegistration = businessRepository.save(businessRegistration);
 
-        // Register in centralized tracking
-        trackingService.registerApplication(
-                "COMMERCE_BUSINESS",
-                businessRegistration.getId(),
-                businessRegistration.getCreatedBy()
-        );
-
-        // Create inspection record
         Inspection inspection = new Inspection();
-
-        inspection.setRequestId(UUID.randomUUID());
         inspection.setSourceService("BUSINESS REGISTRATION");
-
-        inspection.setApplicantName(
-                businessRegistrationRequest.getOwnerName()
-        );
-
-        inspection.setApplicationType(
-                businessRegistrationRequest.getBusinessName()
-        );
-
+        inspection.setApplicantName(businessRegistration.getOwnerName());
+        inspection.setApplicationType(businessRegistration.getBusinessName());
         inspection.setBusinessRegistration(businessRegistration);
-        inspection.setStatus(Status.PENDING);
-        inspection.setCreatedAt(LocalDateTime.now());
-
-        inspectionRepository.save(inspection);
-
-        // Send successful application notification
-        applicationNotificationService.sendApplicationSubmittedEmail(
-                businessRegistration.getEmail(),
-                businessRegistration.getOwnerName(),
-                "Business Registration",
-                String.valueOf(businessRegistration.getId()),
-                businessRegistration.getDateRegistered(),
-                businessRegistration.getStatus().name()
-        );
+        ApplicationPaymentInfo payment = workflowService.open(ServiceType.COMMERCE_BUSINESS,
+                businessRegistration.getId(), businessRegistration.getCreatedBy(), inspection, businessRegistration.getEmail());
 
         // Return response
         return BusinessRegistrationResponse.builder()
@@ -186,106 +133,12 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
                 .phone(businessRegistration.getPhone())
                 .address(businessRegistration.getAddress())
                 .email(businessRegistration.getEmail())
-                .authorizationUrl(businessRegistration.getAuthorizationUrl())
-                .isRenewal(true)
+                .isRenewal(false)
                 .isPayed(false)
+                .payment(payment)
                 .build();
     }
 
-
-//    @Override
-//    public BusinessRegistrationResponse register(BusinessRegistrationRequest businessRegistrationRequest) {
-//        BusinessRegistration businessRegistration = businessRepository.findBybusinessNumber(businessRegistrationRequest.getBusinessNumber());
-//
-//        // Validate business Number
-//        if (businessRegistrationRequest.getBusinessNumber() == null || businessRegistrationRequest.getBusinessNumber().isEmpty()) {
-//            throw new CustomException("Business number is required");
-//        }
-//        if (businessRegistrationRequest.getBusinessNumber().length() < 5) {
-//            throw new CustomException("Business number must be at least 5 characters long");
-//        }
-//
-//        // Build payment request
-//        PaymentRequest paymentRequest = PaymentRequest.builder()
-//                .amount(15000)
-//                .bearer(1)
-//                .callbackUrl("https://bauchi-mda.netlify.app/")
-//                .channels(List.of("card", "bank"))
-//                .customerFirstName(businessRegistrationRequest.getOwnerName())
-//                .customerLastName(businessRegistrationRequest.getOwnerName())
-//                .customerPhoneNumber(businessRegistrationRequest.getPhone())
-//                .email(businessRegistrationRequest.getEmail())
-//                .build();
-//
-//        // Call the payment gateway
-//       // ResponseEntity<String> paymentResponse = paymentService.initializePayment(paymentRequest);
-////        if (paymentResponse.getStatusCode() != HttpStatus.OK) {
-////            throw new GlobalException("Unable to initiate payment");
-////        }
-//
-//        // Parse the response JSON
-//        //            ObjectMapper mapper = new ObjectMapper();
-////            JsonNode root = mapper.readTree(paymentResponse.getBody());
-////            int status = root.path("status").asInt();
-////            if (status != 200) {
-////                throw new GlobalException("Payment failed to initialize");
-////            }
-////            String authorizationUrl = root.path("data").path("authorizationUrl").asText();
-//
-//        if (businessRegistration == null) {
-//        businessRegistration = new BusinessRegistration();
-//        businessRegistration.setBusinessNumber(businessRegistrationRequest.getBusinessNumber());
-//        businessRegistration.setBusinessName(businessRegistrationRequest.getBusinessName());
-//        businessRegistration.setEmail(businessRegistrationRequest.getEmail());
-//        businessRegistration.setPhone(businessRegistrationRequest.getPhone());
-//        businessRegistration.setAddress(businessRegistrationRequest.getAddress());
-//        businessRegistration.setStatus(Status.PENDING);
-//        businessRegistration.setComment(businessRegistrationRequest.getComment());
-//        businessRegistration.setOwnerName(businessRegistrationRequest.getOwnerName());
-//        businessRegistration.setDateRegistered(LocalDate.now());
-//      //  businessRegistration.setAuthorizationUrl(authorizationUrl);
-//        businessRegistration.setIsPayed(false);
-//        businessRegistration.setCreatedBy(getCurrentUser());
-//            // businessRegistration.setBusinessType(businessType);
-//         businessRepository.save(businessRegistration);
-//
-//         // Register in centralized tracking
-//         trackingService.registerApplication("COMMERCE_BUSINESS", businessRegistration.getId(), businessRegistration.getCreatedBy());
-//
-//
-//            Inspection inspection = new Inspection();
-//            inspection.setRequestId(UUID.randomUUID());
-//            inspection.setSourceService("BUSINESS REGISTRATION");
-//            inspection.setApplicantName(businessRegistrationRequest.getOwnerName());
-//            inspection.setApplicationType(businessRegistrationRequest.getBusinessName());
-//            inspection.setBusinessRegistration(businessRegistration);
-//            inspection.setStatus(Status.PENDING);
-//            inspection.setCreatedAt(LocalDateTime.now());
-//            inspectionRepository.save(inspection);
-//
-//
-//    }else {
-//        throw new GlobalException("Business already exists");
-//    }
-//
-//
-//        return BusinessRegistrationResponse.builder()
-//                .id(businessRegistration.getId())
-//                .comment(businessRegistrationRequest.getComment())
-//                .status(businessRegistrationRequest.getStatus())
-//                .businessName(businessRegistrationRequest.getBusinessName())
-//                .businessNumber(businessRegistrationRequest.getBusinessNumber())
-//                .dateRegistered(LocalDate.now())
-//                .ownerName(businessRegistrationRequest.getOwnerName())
-//                .phone(businessRegistrationRequest.getPhone())
-//                .address(businessRegistrationRequest.getAddress())
-//                .email(businessRegistrationRequest.getEmail())
-//                .authorizationUrl(businessRegistration.getAuthorizationUrl())
-//              //  .authorizationUrl(authorizationUrl)
-//                .isRenewal(true)
-//                .isPayed(false)
-//                .build();
-//    }
 
     @Override
     public List<BusinessRegistrationResponse> getRegisteredBusiness() {
@@ -306,7 +159,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
                 .comment(businessRegistration.getComment())
                 .status(businessRegistration.getStatus())
                 .phone(businessRegistration.getPhone())
-                .authorizationUrl(businessRegistration.getAuthorizationUrl())
+                .isPayed(businessRegistration.getIsPayed())
                 .dateRegistered(businessRegistration.getDateRegistered()).build()
         ).collect(Collectors.toList());
     }
@@ -332,135 +185,65 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     }
 
     @Override
+    @Transactional
     public BusinessRenewalResponse renewBusiness(BusinessRenewalRequest businessRenewalRequest) {
+        User user = getCurrentUser();
         BusinessRegistration registration = businessRepository.findBybusinessNumber(businessRenewalRequest.getBusinessNumber());
-
-        if (registration.getBusinessNumber() == null || registration.getBusinessNumber().isEmpty()) {
-            throw new GlobalException("Business not found or not yet due for renewal.");
+        if (registration == null || (registration.getCreatedBy() != null && !registration.getCreatedBy().getId().equals(user.getId()))) {
+            throw new ResourceNotFoundException("Business not found");
         }
-
-        //payment request
-        PaymentRequest paymentRequest = PaymentRequest.builder()
-                .amount(250000)
-                .bearer(1)
-                .callbackUrl("https://bauchi-mda.netlify.app/")
-                .channels(List.of("card", "bank"))
-                .customerFirstName(registration.getOwnerName())
-                .customerLastName(registration.getOwnerName())
-                .customerPhoneNumber(registration.getPhone())
-                .email(registration.getEmail())
-                .build();
-
-        ResponseEntity<String> paymentResponse = paymentService.initializePayment(paymentRequest);
-        if (paymentResponse.getStatusCode() != HttpStatus.OK) {
-            throw new GlobalException("Unable to initiate payment");
+        if (registration.getStatus() != Status.APPROVED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only an approved business can be renewed");
         }
-
-        try {
-            ObjectMapper mapper = new ObjectMapper();
-            JsonNode root = mapper.readTree(paymentResponse.getBody());
-            int status = root.path("status").asInt();
-            if (status != 200) {
-                throw new GlobalException("Payment failed to initialize");
-            }
-
-            String authorizationUrl = root.path("data").path("authorizationUrl").asText();
 
         registration.setStatus(Status.PENDING);
+        registration.setRenewal(true);
+        registration.setIsPayed(false);
         businessRepository.save(registration);
 
-        // Update in centralized tracking
-        trackingService.updateStatus(
-            "COMMERCE_BUSINESS_" + registration.getId(),
-            ApplicationStatus.PENDING,
-            "RENEWAL_SUBMITTED",
-            "System",
-            "Business renewal application submitted"
-        );
-
-            Inspection inspection = new Inspection();
-            inspection.setRequestId(UUID.randomUUID());
-            inspection.setSourceService("RENEW BUSINESS REGISTRATION");
-            inspection.setApplicantName(registration.getOwnerName());
-            inspection.setApplicationType(registration.getBusinessName());
-            inspection.setBusinessRegistration(registration);
-            inspection.setStatus(Status.PENDING);
-            inspection.setCreatedAt(LocalDateTime.now());
-            inspectionRepository.save(inspection);
+        // The schema allows one inspection per business, so renewal reopens it; tracking keeps the history
+        Inspection inspection = inspectionRepository
+                .findFirstByBusinessRegistrationIdOrderByIdDesc(registration.getId()).orElseGet(Inspection::new);
+        inspection.setSourceService("RENEW BUSINESS REGISTRATION");
+        inspection.setApplicantName(registration.getOwnerName());
+        inspection.setApplicationType(registration.getBusinessName());
+        inspection.setBusinessRegistration(registration);
+        ApplicationPaymentInfo payment = workflowService.open(ServiceType.COMMERCE_BUSINESS_RENEWAL,
+                registration.getId(), user, inspection, registration.getEmail());
 
         return BusinessRenewalResponse.builder()
                 .id(registration.getId())
                 .businessNumber(registration.getBusinessNumber())
                 .renewalDate(registration.getRenewalDate())
                 .status(registration.getStatus())
-                .authorizationUrl(authorizationUrl)
-                .businessName(registration.getBusinessName()).build();
-        } catch (IOException e) {
-            throw new GlobalException("Payment gateway response parsing error");
-        }
-    }
-
-    @Override
-    public ApprovalandRejectResponse approveRequest(String businessNumber, ApprovalandRejectRequest comment) {
-        BusinessRegistration registration = businessRepository.findBybusinessNumber(businessNumber);
-        if (registration == null) {
-            throw new GlobalException("Business not found or not yet due for renewal.");
-        }
-        registration.setStatus(Status.APPROVED);
-        registration.setComment(comment.getComment());
-        registration.setRenewalDate(LocalDate.now());
-
-        // Update in centralized tracking
-        trackingService.updateStatus(
-            "COMMERCE_BUSINESS_" + registration.getId(),
-            ApplicationStatus.APPROVED,
-            "FINAL_APPROVAL",
-            "Officer",
-            comment.getComment()
-        );
-
-        try {
-            byte[] permitPdf = PermitUtil.generateBusinessPremisesPermit(registration);
-            String filename = "permit_" + registration.getBusinessNumber() + "_" + System.currentTimeMillis() + ".pdf";
-            String permitUrl = fileStorageUtil.store(permitPdf, filename);
-            registration.setPermitUrl(permitUrl);
-            registration.setPermitGeneratedDate(LocalDateTime.now());
-        } catch (IOException e) {
-            throw new GlobalException("Failed to generate and store business permit");
-        }
-
-        businessRepository.save(registration);
-        return ApprovalandRejectResponse.builder()
-                .id(registration.getId())
-                .comment(registration.getComment())
+                .businessName(registration.getBusinessName())
+                .payment(payment)
                 .build();
     }
 
+    @Override
+    @Transactional
+    public ApprovalandRejectResponse approveRequest(String businessNumber, ApprovalandRejectRequest comment) {
+        return decide(businessNumber, Status.APPROVED, comment.getComment());
+    }
 
     @Override
+    @Transactional
     public ApprovalandRejectResponse rejectRequest(String businessNumber, ApprovalandRejectRequest request) {
+        return decide(businessNumber, Status.REJECTED, request.getComment());
+    }
+
+    private ApprovalandRejectResponse decide(String businessNumber, Status decision, String comment) {
         BusinessRegistration registration = businessRepository.findBybusinessNumber(businessNumber);
         if (registration == null) {
-            throw new GlobalException("Business not found or not yet due for renewal.");
+            throw new ResourceNotFoundException("Business not found");
         }
-
-        registration.setStatus(Status.REJECTED);
-        registration.setComment(request.getComment());
-
-        // Update in centralized tracking
-        trackingService.updateStatus(
-            "COMMERCE_BUSINESS_" + registration.getId(),
-            ApplicationStatus.REJECTED,
-            "REJECTION",
-            "Officer",
-            request.getComment()
-        );
-
-        businessRepository.save(registration);
-
+        Inspection inspection = inspectionRepository.findFirstByBusinessRegistrationIdOrderByIdDesc(registration.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("No inspection exists for this business"));
+        workflowService.changeStatus(inspection, decision, SecurityUtils.getCurrentUserEmail(), comment);
         return ApprovalandRejectResponse.builder()
                 .id(registration.getId())
-                .comment(registration.getComment())
+                .comment(comment)
                 .build();
     }
 
@@ -519,7 +302,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
                 .ownerName(businessRegistration.getOwnerName())
                 .dateRegistered(businessRegistration.getDateRegistered())
                 .status(businessRegistration.getStatus())
-                .authorizationUrl(businessRegistration.getAuthorizationUrl())
+                .isPayed(businessRegistration.getIsPayed())
                 .isRenewal(businessRegistration.isRenewal())
                 .build();
     }

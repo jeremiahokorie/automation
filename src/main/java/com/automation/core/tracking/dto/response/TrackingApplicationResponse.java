@@ -1,5 +1,7 @@
 package com.automation.core.tracking.dto.response;
 
+import com.automation.core.payment.enums.PaymentStatus;
+import com.automation.core.tracking.enums.ActionType;
 import lombok.*;
 import java.time.LocalDateTime;
 import com.automation.core.tracking.enums.ApplicationStatus;
@@ -15,5 +17,8 @@ public class TrackingApplicationResponse {
     private ApplicationStatus status;
     private String currentStage;
     private boolean actionRequired;
+    private ActionType actionType;
+    private PaymentStatus paymentStatus;
+    private boolean permitAvailable;
     private LocalDateTime updatedAt;
 }

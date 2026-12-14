@@ -43,9 +43,9 @@ public class NotificationService {
         model.setUseTemplate(true);
         model.setTemplateName("applicationSubmitted.ftl");
         model.setTo(new String[]{mailInfo.get("recipient")});
-        Map<String, String> mailMap = new HashMap<>();
+        // applicationSubmitted.ftl needs every field carried by the event
+        Map<String, String> mailMap = new HashMap<>(mailInfo);
         mailMap.put("name", StringUtils.capitalize(mailInfo.get("name")));
-        mailMap.put("url", StringUtils.capitalize(mailInfo.get("url")));
 
         model.setMessageMap(mailMap);
         emailService.sendEmail(model);

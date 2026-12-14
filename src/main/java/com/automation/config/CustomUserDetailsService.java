@@ -1,6 +1,8 @@
 package com.automation.config;
 
 
+import java.util.stream.Stream;
+import java.util.Objects;
 import com.automation.core.global.model.Role;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
@@ -24,12 +26,11 @@ import java.util.stream.Collectors;
 @Slf4j
 public class CustomUserDetailsService implements UserDetailsService {
     private final UserRepository userRepository;
-    private User user;
 
     @Override
     public UserDetails loadUserByUsername(String email) throws UsernameNotFoundException {
         log.info("bcrypt password: {}", email);
-         user = userRepository.findByEmail(email)
+        User user = userRepository.findByEmail(email)
                 .orElseThrow(() -> new UsernameNotFoundException("User not found with email: " + email));
        // log.info("bcrypt password: {}", user.getEmail());
         return new org.springframework.security.core.userdetails.User(
@@ -40,8 +41,13 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     private Collection<? extends GrantedAuthority> getAuthorities(User user) {
+        // ROLE_<value> and permission values are what hasRole/hasAuthority checks expect;
+        // the display name is kept for roles that were created without a value
         return user.getRoles().stream()
-                .map(role -> new SimpleGrantedAuthority(role.getName()))
+                .flatMap(role -> Stream.concat(Stream.of(role.getName()), role.getAuthorities().stream()))
+                .filter(Objects::nonNull)
+                .distinct()
+                .map(SimpleGrantedAuthority::new)
                 .collect(Collectors.toList());
     }
 

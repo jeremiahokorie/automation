@@ -1,5 +1,6 @@
 package com.automation.core.basepa.dto.response;
 
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.util.enums.PermitType;
 import com.automation.util.enums.Status;
 import lombok.AllArgsConstructor;
@@ -20,8 +21,8 @@ public class EnvironmentResponse {
     private String phone;
     private String email;
     private String address;
-    private String authorizationUrl;
     private Boolean isPayed;
+    private ApplicationPaymentInfo payment;
 
     // Permit Details
     private PermitType permitType;

@@ -1,5 +1,8 @@
 package com.automation.core.health.service;
 
+import com.automation.core.tracking.enums.ServiceType;
+import com.automation.core.inspection.service.ApplicationWorkflowService;
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.core.education.model.SchoolRegistration;
 import com.automation.core.health.dto.request.HealthFacilityRegistrationRequest;
 import com.automation.core.health.dto.request.ResearchEthicalApprovalRequest;
@@ -12,26 +15,18 @@ import com.automation.core.health.model.HealthFacility;
 import com.automation.core.health.model.ResearchEthicalApproval;
 import com.automation.core.health.repository.HealthFacilityRegistrationRepository;
 import com.automation.core.health.repository.ResearchEthicalApprovalRepository;
-import com.automation.core.inspection.dto.request.InspectionRequest;
 import com.automation.core.inspection.model.Inspection;
 import com.automation.core.inspection.repository.InspectionRepository;
-import com.automation.core.inspection.service.InspectionService.InspectionService;
-import com.automation.core.tracking.enums.ApplicationStatus;
-import com.automation.core.tracking.service.ApplicationTrackingService;
-import com.automation.events.EmailNotificationEvent;
 import com.automation.util.enums.Status;
 import com.automation.util.SecurityUtils;
-import com.google.common.collect.ImmutableMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -40,11 +35,9 @@ public class HealthServiceImpl implements HealthService {
 
     private final HealthFacilityRegistrationRepository facilityRepository;
     private final ResearchEthicalApprovalRepository researchRepository;
-    private final ApplicationTrackingService trackingService;
     private final UserRepository userRepository;
     private final InspectionRepository inspectionRepository;
-    private final InspectionService inspectionService;
-    private final ApplicationEventPublisher publisher;
+    private final ApplicationWorkflowService workflowService;
 
     @Override
     @Transactional
@@ -62,10 +55,17 @@ public class HealthServiceImpl implements HealthService {
                     .build();
 
             facility = facilityRepository.save(facility);
-            publisher.publishEvent(new EmailNotificationEvent(this, "welcome", ImmutableMap.of("recipient", facility.getEmail(), "name", facility.getFacilityName() + "  " + facility.getOwnerName())));
-            trackingService.registerApplication("HEALTH_FACILITY_REG", facility.getId(), getCurrentUser());
-            createInspectionRequest(facility.getFacilityName(), "SCHOOL", facility);
-            return mapToResponse(facility);
+
+            Inspection inspection = new Inspection();
+            inspection.setSourceService("HEALTH");
+            inspection.setApplicantName(facility.getFacilityName());
+            inspection.setApplicationType("HEALTH_FACILITY");
+            inspection.setHealthFacilityRegistration(facility);
+            ApplicationPaymentInfo payment = workflowService.open(ServiceType.HEALTH_FACILITY_REG,
+                    facility.getId(), facility.getCreatedBy(), inspection, facility.getEmail());
+            HealthRegistrationResponse response = mapToResponse(facility);
+            response.setPayment(payment);
+            return response;
 
         } catch (Exception e) {
             log.error("Error occurred while registering health facility: {}", e.getMessage(), e);
@@ -93,10 +93,18 @@ public class HealthServiceImpl implements HealthService {
                     .build();
 
             research = researchRepository.save(research);
-            trackingService.registerApplication("RESEARCH_ETHICS", research.getId(), getCurrentUser());
 
+            Inspection inspection = new Inspection();
+            inspection.setSourceService("HEALTH");
+            inspection.setApplicantName(research.getPrincipalInvestigator());
+            inspection.setApplicationType("RESEARCH_ETHICS");
+            inspection.setResearchEthicalApproval(research);
+            ApplicationPaymentInfo payment = workflowService.open(ServiceType.RESEARCH_ETHICS,
+                    research.getId(), research.getCreatedBy(), inspection, null);
 
-            return mapToResponse(research);
+            HealthRegistrationResponse response = mapToResponse(research);
+            response.setPayment(payment);
+            return response;
         } catch (Exception e) {
             log.error("Error occurred while registering research approval: {}", e.getMessage(), e);
             throw new RuntimeException("Submission failed due to a system error. Please try again later.");
@@ -106,39 +114,9 @@ public class HealthServiceImpl implements HealthService {
     @Override
     @Transactional
     public void updateFacilityStatus(Long id, Status status, String officer, String comment) {
-        HealthFacility facility = facilityRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Facility not found"));
-
-        facility.setStatus(status);
-        facilityRepository.save(facility);
-
-        ApplicationStatus trackingStatus = mapToTrackingStatus(status);
-        trackingService.updateStatusByApplicationId(id, trackingStatus, status.name(), officer, comment);
-    }
-
-    @Override
-    @Transactional
-    public void updateResearchStatus(Long id, Status status, String officer, String comment) {
-        ResearchEthicalApproval research = researchRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Research app not found"));
-
-        research.setStatus(status);
-        researchRepository.save(research);
-
-        ApplicationStatus trackingStatus = mapToTrackingStatus(status);
-        trackingService.updateStatusByApplicationId(id, trackingStatus, status.name(), officer, comment);
-    }
-
-    @Override
-    @Transactional
-    public void approveFacility(Long id, String permitUrl) {
-        HealthFacility facility = facilityRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Facility not found"));
-        facility.setStatus(Status.APPROVED);
-        facility.setPermitUrl(permitUrl);
-        facility.setPermitGeneratedDate(LocalDateTime.now());
-        facilityRepository.save(facility);
-        trackingService.updateStatusByApplicationId(id, ApplicationStatus.APPROVED, "APPROVED", "System", "Licence issued successfully");
+        Inspection inspection = inspectionRepository.findFirstByHealthFacilityRegistrationIdOrderByIdDesc(id)
+                .orElseThrow(() -> new ResourceNotFoundException("No inspection exists for this facility"));
+        workflowService.changeStatus(inspection, status, officer, comment);
     }
 
     @Override
@@ -231,33 +209,10 @@ public class HealthServiceImpl implements HealthService {
         return response;
     }
 
-    private ApplicationStatus mapToTrackingStatus(Status status) {
-        return switch (status) {
-            case PENDING -> ApplicationStatus.PENDING;
-            case UNDER_REVIEW -> ApplicationStatus.IN_REVIEW;
-            case REVIEWED -> ApplicationStatus.ACTION_REQUIRED;
-            case VERIFIED -> ApplicationStatus.IN_REVIEW;
-            case APPROVED -> ApplicationStatus.APPROVED;
-            case REJECTED -> ApplicationStatus.REJECTED;
-            default -> ApplicationStatus.PENDING;
-        };
-    }
-
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext()
                 .getAuthentication().getName();
         return userRepository.findByEmail(email)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
-    }
-
-    private void createInspectionRequest(String name, String type, HealthFacility school) {
-        InspectionRequest inspectionRequest = InspectionRequest.builder()
-                .requestId(UUID.randomUUID())
-                .sourceService("HEALTH")
-                .applicantName(name)
-                .applicationType(type)
-                .status(Status.PENDING)
-                .build();
-        inspectionService.createInspection(inspectionRequest, school);
     }
 }

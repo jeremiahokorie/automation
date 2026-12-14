@@ -84,6 +84,8 @@ public class WebSecurityConfig{
                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
+                                // Called by Paystack; authenticated by request signature
+                                .requestMatchers(HttpMethod.POST, "/api/payment/webhook").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/abia-id/apply").authenticated()
                                 .requestMatchers(HttpMethod.GET, "/abia-id/my-applications").authenticated()
                                 .requestMatchers(

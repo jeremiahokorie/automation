@@ -1,5 +1,7 @@
 package com.automation.core.tracking.service;
 
+import com.automation.core.global.exception.ResourceNotFoundException;
+import com.automation.util.SecurityUtils;
 import com.automation.core.global.model.User;
 import com.automation.core.tracking.dto.response.*;
 import com.automation.core.tracking.enums.ActionType;
@@ -69,26 +71,6 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
         trackingRepository.save(tracking);
         createHistoryEntry(tracking, status, stage, officer, comment);
         log.info("Updated tracking {}: Status {} -> {}, Stage {} -> {}", trackingReference, oldStatus, status, oldStage, stage);
-    }
-
-    @Override
-    public void updateStatusByApplicationId(Long applicationId, ApplicationStatus status, String stage, String officer, String comment) {
-        ApplicationTracking tracking = trackingRepository.findFirstByApplicationIdOrderByCreatedAtDesc(applicationId)
-                .orElseGet(() -> {
-                    log.warn("Tracking record not found for application ID: {}. Creating new record.", applicationId);
-                    // We can't easily get the User and ServiceId here without more context,
-                    // so we create a skeletal record. These will be updated/enriched
-                    // when the full registration is known or manually corrected.
-                    return ApplicationTracking.builder()
-                            .applicationId(applicationId)
-                            .trackingReference(generateTrackingReference())
-                            .currentStatus(ApplicationStatus.PENDING)
-                            .currentStage("AUTO_CREATED")
-                            .createdAt(LocalDateTime.now())
-                            .build();
-                });
-
-        updateStatus(tracking.getTrackingReference(), status, stage, officer, comment);
     }
 
     @Override
@@ -188,6 +170,9 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
                 .submittedAt(tracking.getCreatedAt())
                 .lastUpdatedAt(tracking.getUpdatedAt())
                 .actionRequired(tracking.isActionRequired())
+                .actionType(tracking.getActionType())
+                .paymentStatus(tracking.getPaymentStatus())
+                .permitAvailable(isPermitAvailable(tracking))
                 .actionMessage(tracking.getActionMessage())
                 .history(history.stream().map(this::mapToHistoryResponse).collect(Collectors.toList()))
                 .build();
@@ -209,6 +194,22 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
                 .statusCounts(counts)
                 .actionRequiredCount(actionRequired)
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public String getPermitUrl(String trackingReference, User user) {
+        ApplicationTracking tracking = trackingRepository.findByTrackingReference(trackingReference)
+                .filter(t -> t.getUser().getId().equals(user.getId()) || SecurityUtils.isAdminOrSuperAdmin())
+                .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
+        if (tracking.getCurrentStatus() != ApplicationStatus.APPROVED || tracking.getPermitUrl() == null) {
+            throw new ResourceNotFoundException("No permit has been issued for this application yet");
+        }
+        return tracking.getPermitUrl();
+    }
+
+    private static boolean isPermitAvailable(ApplicationTracking tracking) {
+        return tracking.getCurrentStatus() == ApplicationStatus.APPROVED && tracking.getPermitUrl() != null;
     }
 
     private void createHistoryEntry(ApplicationTracking tracking, ApplicationStatus status, String stage, String officer, String comment) {
@@ -234,6 +235,9 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
                 .status(tracking.getCurrentStatus())
                 .currentStage(tracking.getCurrentStage())
                 .actionRequired(tracking.isActionRequired())
+                .actionType(tracking.getActionType())
+                .paymentStatus(tracking.getPaymentStatus())
+                .permitAvailable(isPermitAvailable(tracking))
                 .updatedAt(tracking.getUpdatedAt())
                 .build();
     }

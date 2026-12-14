@@ -1,5 +1,7 @@
 package com.automation.core.education.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.automation.util.SecurityUtils;
 import com.automation.core.education.dto.request.LessonCentreRegistrationRequest;
 import com.automation.core.education.dto.request.SchoolRegistrationRequest;
 import com.automation.core.education.dto.response.EducationRegistrationResponse;
@@ -65,6 +67,7 @@ public class EducationController {
     }
 
     @PutMapping("/review/{id}")
+    @PreAuthorize(SecurityUtils.IS_OFFICER)
     @ApiOperation("Update application status (Admin only)")
     public ResponseEntity<Void> updateStatus(
             @PathVariable Long id,
@@ -76,11 +79,12 @@ public class EducationController {
     }
 
     @PutMapping("/approve/{id}")
-    @ApiOperation("Final approval and licence issuance (Admin only)")
+    @PreAuthorize("hasRole('SUPERADMIN')")
+    @ApiOperation("Final approval; generates and issues the licence (Super admin only)")
     public ResponseEntity<Void> approve(
             @PathVariable Long id,
-            @RequestParam String permitUrl) {
-        educationService.approveSchool(id, permitUrl);
+            @RequestParam(defaultValue = "Licence issued") String comment) {
+        educationService.updateSchoolStatus(id, Status.APPROVED, SecurityUtils.getCurrentUserEmail(), comment);
         return ResponseEntity.ok().build();
     }
 }

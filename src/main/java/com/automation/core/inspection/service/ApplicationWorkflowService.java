@@ -1,0 +1,335 @@
+package com.automation.core.inspection.service;
+
+import com.automation.core.basepa.model.EnvironmentApplication;
+import com.automation.core.basepa.repository.EnvironmentRepository;
+import com.automation.core.commerce.model.BusinessRegistration;
+import com.automation.core.commerce.repository.BusinessRepository;
+import com.automation.core.global.exception.ApiException;
+import com.automation.core.global.exception.GlobalException;
+import com.automation.core.global.model.User;
+import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
+import com.automation.core.inspection.model.Inspection;
+import com.automation.core.inspection.repository.InspectionRepository;
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
+import com.automation.core.payment.enums.PaymentStatus;
+import com.automation.core.payment.service.FeeService;
+import com.automation.core.tracking.enums.ActionType;
+import com.automation.core.tracking.enums.ApplicationStatus;
+import com.automation.core.tracking.enums.ServiceType;
+import com.automation.core.tracking.model.ApplicationTracking;
+import com.automation.core.tracking.repository.ApplicationTrackingRepository;
+import com.automation.core.tracking.service.ApplicationTrackingService;
+import com.automation.util.FileStorageUtil;
+import com.automation.util.PermitUtil;
+import com.automation.util.SecurityUtils;
+import com.automation.util.enums.Status;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * The single path every payable application follows:
+ * submitted (UNPAID) -> PAID -> reviewed by an officer -> approved by a super admin -> permit issued.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ApplicationWorkflowService {
+
+    private static final int VALIDITY_YEARS = 1;
+
+    private final InspectionRepository inspectionRepository;
+    private final ApplicationTrackingRepository trackingRepository;
+    private final ApplicationTrackingService trackingService;
+    private final ApplicationNotificationService notificationService;
+    private final FeeService feeService;
+    private final FileStorageUtil fileStorageUtil;
+    private final BusinessRepository businessRepository;
+    private final EnvironmentRepository environmentRepository;
+
+    /**
+     * Registers a saved application for tracking, saves its inspection as UNPAID and emails the applicant.
+     *
+     * @param inspection carries the link to the application plus its source service, applicant name and type
+     */
+    @Transactional
+    public ApplicationPaymentInfo open(ServiceType type, Long applicationId, User user, Inspection inspection, String email) {
+        String reference = trackingService.registerApplication(type.name(), applicationId, user);
+        ApplicationTracking tracking = trackingRepository.findByTrackingReference(reference).orElseThrow();
+        tracking.setPaymentStatus(PaymentStatus.UNPAID);
+        trackingService.requestCitizenAction(reference, ActionType.PAYMENT, "Pay the application fee to start the review");
+
+        inspection.setRequestId(UUID.randomUUID());
+        inspection.setStatus(Status.PENDING);
+        inspection.setTrackingReference(reference);
+        inspection.setPaymentStatus(PaymentStatus.UNPAID);
+        inspection.setAssignedTo(null);
+        inspection.setNotes(null);
+        inspection.setCreatedAt(LocalDateTime.now());
+        inspectionRepository.save(inspection);
+
+        notificationService.sendApplicationSubmittedEmail(
+                email == null || email.isBlank() ? user.getEmail() : email,
+                inspection.getApplicantName(), type.getLabel(), reference, LocalDate.now(), Status.PENDING.name());
+
+        BigDecimal fee = feeService.findFee(type).orElse(null);
+        return new ApplicationPaymentInfo(reference, type, fee, FeeService.CURRENCY, PaymentStatus.UNPAID);
+    }
+
+    /** Unlocks the application for review. Returns false if it was already paid. */
+    @Transactional
+    public boolean confirmPayment(String trackingReference, String paymentReference) {
+        ApplicationTracking tracking = trackingRepository.findByTrackingReference(trackingReference).orElseThrow();
+        if (tracking.getPaymentStatus() == PaymentStatus.PAID) {
+            return false;
+        }
+        tracking.setPaymentStatus(PaymentStatus.PAID);
+        trackingService.clearCitizenAction(trackingReference);
+        trackingService.updateStatus(trackingReference, ApplicationStatus.PENDING, "PAYMENT_CONFIRMED", "System",
+                "Payment " + paymentReference + " confirmed");
+
+        Inspection inspection = inspectionRepository.findByTrackingReference(trackingReference).orElseThrow();
+        inspection.setPaymentStatus(PaymentStatus.PAID);
+        markApplicationPaid(inspection);
+        return true;
+    }
+
+    /** Moves an application to a new status, enforcing payment, review and approval rules. */
+    @Transactional
+    public void changeStatus(Inspection inspection, Status newStatus, String officer, String comment) {
+        if (inspection.getPaymentStatus() == PaymentStatus.UNPAID) {
+            throw new ApiException(HttpStatus.PAYMENT_REQUIRED, "This application cannot be processed until the applicant has paid");
+        }
+        if (newStatus == Status.APPROVED) {
+            if (!SecurityUtils.isSuperAdmin()) {
+                throw new AccessDeniedException("Only a super admin can give final approval");
+            }
+            if (inspection.getStatus() != Status.REVIEWED && inspection.getStatus() != Status.VERIFIED) {
+                throw new ApiException(HttpStatus.CONFLICT, "An officer must review this application before it can be approved");
+            }
+        }
+
+        inspection.setStatus(newStatus);
+        inspection.setNotes(comment);
+        inspection.setAssignedTo(officer);
+        inspection.setUpdatedAt(LocalDateTime.now());
+
+        String permitUrl = newStatus == Status.APPROVED ? issuePermit(inspection) : null;
+        updateApplication(inspection, newStatus, comment, permitUrl);
+        inspectionRepository.save(inspection);
+
+        findTracking(inspection).ifPresentOrElse(tracking -> {
+            if (permitUrl != null) {
+                tracking.setPermitUrl(permitUrl);
+            }
+            trackingService.updateStatus(tracking.getTrackingReference(), toTrackingStatus(newStatus),
+                    newStatus.name(), officer, comment);
+        }, () -> log.warn("Inspection {} has no tracking record to update", inspection.getId()));
+    }
+
+    /** Records created before trackingReference existed are matched by service and application ID. */
+    private Optional<ApplicationTracking> findTracking(Inspection inspection) {
+        if (inspection.getTrackingReference() != null) {
+            return trackingRepository.findByTrackingReference(inspection.getTrackingReference());
+        }
+        ServiceType type;
+        Long id;
+        if (inspection.getBusinessRegistration() != null) {
+            type = ServiceType.COMMERCE_BUSINESS;
+            id = inspection.getBusinessRegistration().getId();
+        } else if (inspection.getEnvironment() != null) {
+            type = ServiceType.BASEPA_ENV;
+            id = inspection.getEnvironment().getId();
+        } else if (inspection.getSchoolRegistration() != null) {
+            type = ServiceType.SCHOOL_REG;
+            id = inspection.getSchoolRegistration().getId();
+        } else if (inspection.getLessonCentreRegistration() != null) {
+            type = ServiceType.LESSON_CENTRE_REG;
+            id = inspection.getLessonCentreRegistration().getId();
+        } else if (inspection.getHealthFacilityRegistration() != null) {
+            type = ServiceType.HEALTH_FACILITY_REG;
+            id = inspection.getHealthFacilityRegistration().getId();
+        } else if (inspection.getCustomaryAllocationApplication() != null) {
+            type = ServiceType.LANDS_CUSTOMARY;
+            id = inspection.getCustomaryAllocationApplication().getId();
+        } else if (inspection.getStatutoryAllocationApplication() != null) {
+            type = ServiceType.LANDS_STATUTORY;
+            id = inspection.getStatutoryAllocationApplication().getId();
+        } else {
+            return Optional.empty();
+        }
+        return trackingRepository.findFirstByServiceIdAndApplicationIdOrderByCreatedAtDesc(type.name(), id);
+    }
+
+    private void markApplicationPaid(Inspection inspection) {
+        if (inspection.getBusinessRegistration() != null) {
+            inspection.getBusinessRegistration().setIsPayed(true);
+        } else if (inspection.getEnvironment() != null) {
+            inspection.getEnvironment().setIsPayed(true);
+        } else if (inspection.getCustomaryAllocationApplication() != null) {
+            inspection.getCustomaryAllocationApplication().setIsPayed(true);
+        } else if (inspection.getStatutoryAllocationApplication() != null) {
+            inspection.getStatutoryAllocationApplication().setIsPayed(true);
+        }
+    }
+
+    /** The linked entities are managed, so changes are written when the transaction commits. */
+    private void updateApplication(Inspection inspection, Status status, String comment, String permitUrl) {
+        LocalDateTime now = LocalDateTime.now();
+        boolean approved = status == Status.APPROVED;
+
+        if (inspection.getBusinessRegistration() != null) {
+            BusinessRegistration business = inspection.getBusinessRegistration();
+            business.setStatus(status);
+            business.setComment(comment);
+            if (approved) {
+                business.setRenewalDate(now.toLocalDate());
+                business.setExpiresAt(now.plusYears(VALIDITY_YEARS));
+                business.setPermitUrl(permitUrl);
+                business.setPermitGeneratedDate(now);
+            }
+            businessRepository.save(business);
+        } else if (inspection.getEnvironment() != null) {
+            EnvironmentApplication environment = inspection.getEnvironment();
+            environment.setStatus(status);
+            environment.setComment(comment);
+            if (approved) {
+                environment.setApprovalDate(now.toLocalDate());
+                environment.setExpiresAt(now.plusYears(VALIDITY_YEARS));
+                environment.setPermitUrl(permitUrl);
+                environment.setPermitGeneratedDate(now);
+            } else if (status == Status.REJECTED) {
+                environment.setRejectionDate(now.toLocalDate());
+            }
+            environmentRepository.save(environment);
+        } else if (inspection.getSchoolRegistration() != null) {
+            var school = inspection.getSchoolRegistration();
+            school.setStatus(status);
+            if (approved) {
+                school.setPermitUrl(permitUrl);
+                school.setPermitGeneratedDate(now);
+            }
+        } else if (inspection.getLessonCentreRegistration() != null) {
+            var centre = inspection.getLessonCentreRegistration();
+            centre.setStatus(status);
+            if (approved) {
+                centre.setPermitUrl(permitUrl);
+                centre.setPermitGeneratedDate(now);
+            }
+        } else if (inspection.getHealthFacilityRegistration() != null) {
+            var facility = inspection.getHealthFacilityRegistration();
+            facility.setStatus(status);
+            if (approved) {
+                facility.setPermitUrl(permitUrl);
+                facility.setPermitGeneratedDate(now);
+            }
+        } else if (inspection.getResearchEthicalApproval() != null) {
+            var research = inspection.getResearchEthicalApproval();
+            research.setStatus(status);
+            if (approved) {
+                research.setPermitUrl(permitUrl);
+            }
+        } else if (inspection.getCustomaryAllocationApplication() != null) {
+            inspection.getCustomaryAllocationApplication().setStatus(status);
+        } else if (inspection.getStatutoryAllocationApplication() != null) {
+            inspection.getStatutoryAllocationApplication().setStatus(status);
+        }
+    }
+
+    /** Generates and stores the permit PDF. Returns null for standalone inspections, which have no application. */
+    private String issuePermit(Inspection inspection) {
+        byte[] pdf;
+        if (inspection.getBusinessRegistration() != null) {
+            pdf = PermitUtil.generateBusinessPremisesPermit(inspection.getBusinessRegistration());
+        } else if (inspection.getEnvironment() != null) {
+            pdf = PermitUtil.generateEnvironmentPermit(inspection.getEnvironment());
+        } else {
+            pdf = generateOtherPermit(inspection);
+        }
+        if (pdf == null) {
+            return null;
+        }
+        try {
+            return fileStorageUtil.store(pdf, "permit_" + inspection.getId() + "_" + UUID.randomUUID() + ".pdf");
+        } catch (IOException e) {
+            log.error("Could not store permit for inspection {}", inspection.getId(), e);
+            throw new GlobalException("Failed to generate and store the permit");
+        }
+    }
+
+    private byte[] generateOtherPermit(Inspection inspection) {
+        Map<String, String> details = new LinkedHashMap<>();
+        details.put("Reference:", inspection.getTrackingReference());
+
+        if (inspection.getSchoolRegistration() != null) {
+            var school = inspection.getSchoolRegistration();
+            details.put("School Name:", school.getSchoolName());
+            details.put("School Type:", school.getSchoolType());
+            details.put("Proprietor:", school.getOwnerName());
+            details.put("Address:", school.getAddress());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "SCHOOL REGISTRATION LICENCE", details);
+        }
+        if (inspection.getLessonCentreRegistration() != null) {
+            var centre = inspection.getLessonCentreRegistration();
+            details.put("Centre Name:", centre.getCentreName());
+            details.put("Specialization:", centre.getSubjectSpecialization());
+            details.put("Proprietor:", centre.getOwnerName());
+            details.put("Address:", centre.getAddress());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "LESSON CENTRE LICENCE", details);
+        }
+        if (inspection.getHealthFacilityRegistration() != null) {
+            var facility = inspection.getHealthFacilityRegistration();
+            details.put("Facility Name:", facility.getFacilityName());
+            details.put("Facility Type:", facility.getFacilityType());
+            details.put("Owner:", facility.getOwnerName());
+            details.put("Address:", facility.getAddress());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", details);
+        }
+        if (inspection.getResearchEthicalApproval() != null) {
+            var research = inspection.getResearchEthicalApproval();
+            details.put("Project Title:", research.getProjectTitle());
+            details.put("Principal Investigator:", research.getPrincipalInvestigator());
+            details.put("Institution:", research.getInstitution());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "RESEARCH ETHICAL APPROVAL", details);
+        }
+        if (inspection.getCustomaryAllocationApplication() != null) {
+            var land = inspection.getCustomaryAllocationApplication();
+            details.put("Applicant:", inspection.getApplicantName());
+            details.put("Purpose:", land.getLandPurpose());
+            details.put("Land Location:", land.getExistingLandLocation());
+            details.put("LGA:", land.getLga());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "CUSTOMARY LAND ALLOCATION APPROVAL", details);
+        }
+        if (inspection.getStatutoryAllocationApplication() != null) {
+            var land = inspection.getStatutoryAllocationApplication();
+            details.put("Applicant:", inspection.getApplicantName());
+            details.put("Application Number:", land.getApplicationNo());
+            details.put("Plot Type:", land.getPlotType());
+            details.put("LGA:", land.getLga());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "STATUTORY LAND ALLOCATION APPROVAL", details);
+        }
+        return null;
+    }
+
+    private ApplicationStatus toTrackingStatus(Status status) {
+        return switch (status) {
+            case PENDING -> ApplicationStatus.PENDING;
+            case UNDER_REVIEW, REVIEWED, VERIFIED -> ApplicationStatus.IN_REVIEW;
+            case APPROVED -> ApplicationStatus.APPROVED;
+            case REJECTED -> ApplicationStatus.REJECTED;
+            case CANCELLED -> ApplicationStatus.CANCELLED;
+        };
+    }
+}

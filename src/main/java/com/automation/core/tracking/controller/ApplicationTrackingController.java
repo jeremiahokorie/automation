@@ -1,5 +1,9 @@
 package com.automation.core.tracking.controller;
 
+import org.springframework.http.MediaType;
+import org.springframework.http.HttpHeaders;
+import org.springframework.core.io.Resource;
+import com.automation.util.FileStorageUtil;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
 import com.automation.core.tracking.dto.response.*;
@@ -21,6 +25,7 @@ public class ApplicationTrackingController {
 
     private final ApplicationTrackingService trackingService;
     private final UserRepository userRepository;
+    private final FileStorageUtil fileStorageUtil;
 
     @GetMapping("/my-applications")
     public ResponseEntity<Page<TrackingApplicationResponse>> getMyApplications(
@@ -39,6 +44,15 @@ public class ApplicationTrackingController {
     public ResponseEntity<TrackingDetailsResponse> getDetails(@PathVariable String trackingReference) {
         User user = getCurrentUser();
         return ResponseEntity.ok(trackingService.getTrackingDetails(trackingReference, user));
+    }
+
+    @GetMapping("/{trackingReference}/permit")
+    public ResponseEntity<Resource> getPermit(@PathVariable String trackingReference) {
+        Resource permit = fileStorageUtil.load(trackingService.getPermitUrl(trackingReference, getCurrentUser()));
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + trackingReference + ".pdf\"")
+                .body(permit);
     }
 
     @GetMapping("/summary")

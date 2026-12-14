@@ -1,5 +1,6 @@
 package com.automation.core.inspection.dto.response;
 
+import com.automation.core.payment.enums.PaymentStatus;
 import com.automation.util.enums.Status;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
@@ -22,6 +23,8 @@ public class InspectionResponse {
     private String applicantName;
     private String applicationType;
     private Status status;
+    private PaymentStatus paymentStatus;
+    private String trackingReference;
 
     private String assignedTo;
     private String notes;

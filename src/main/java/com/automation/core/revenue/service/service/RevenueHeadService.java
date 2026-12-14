@@ -8,6 +8,7 @@ import java.util.List;
 
 public interface RevenueHeadService {
     RevenueHeadResponse createRevenueHead(RevenueHeadRequest request);
+    RevenueHeadResponse updateRevenueHead(Long id, RevenueHeadRequest request);
     List<RevenueHeadResponse> getAllRevenueHeads();
     void mapMdaToRevenueHead(MdaRevenueHeadMappingRequest mappingRequest);
 }

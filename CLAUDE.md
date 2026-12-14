@@ -2,65 +2,60 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Development Commands
+Backend for a state-government MDA (Ministries, Departments, Agencies) portal: citizens apply for registrations, permits and certificates; officers inspect and approve them. Spring Boot 3.4.5, Java 17, MySQL 8.
 
-- **Build project**: `./mvnw clean install` (Requires `GITHUB_ACTOR` and `GITHUB_TOKEN` env vars for GitHub Packages authentication via `settings.xml`)
-- **Run application**: `./mvnw spring-boot:run`
-- **Run all tests**: `./mvnw test`
-- **Run a single test**: `./mvnw test -Dtest=ClassName`
-- **Run tests in a package**: `./mvnw test -Dtest=com.automation.core.module.*`
+## Commands
 
-## Architecture Overview
+Build with JDK 17 (Lombok annotation processing fails on JDK 25 with mass "cannot find symbol" errors for getters, `builder()` and `log`). On macOS: `export JAVA_HOME=$(/usr/libexec/java_home -v 17)`.
 
-This is a Spring Boot 3.4.5 application using Java 17, organized with a domain-driven layered architecture.
+- **Build**: `./mvnw clean package` (add `-DskipTests` to match CI)
+- **Run**: `./mvnw spring-boot:run` (port 8082, Swagger at `/swagger-ui.html`)
+- **All tests**: `./mvnw test`
+- **Single test**: `./mvnw test -Dtest=ApplicationTrackingServiceImplTest` (or `-Dtest=ClassName#methodName`)
 
-### Project Structure
-- `com.automation.core`: Contains business logic divided into domain modules (e.g., `abiaid`, `commerce`, `health`, `lands`, `revenue`, `education`, `inspection`, `tracking`, `wardactivity`, etc.).
-    - **Layered Pattern**: Each domain strictly follows:
-        - `controller`: REST API endpoints.
-        - `service`: Business logic interfaces (Implementations in `serviceImpl` or alongside).
-        - `repository`: Spring Data JPA interfaces.
-        - `model`: JPA entities.
-        - `dto`: Strictly split into `dto.request` and `dto.response` sub-packages.
-- `com.automation.core.global`: Centralizes cross-cutting concerns:
-    - **Auth & User Mgmt**: JWT-based authentication, Roles, and Permissions.
-    - **Approval System**: A global `Approval` model used by various domains to manage workflow states.
-    - **Verification**: Global verification services.
-- `com.automation.core.reporting`: Implements a Provider pattern. `ReportingDispatcher` routes requests to `ReportProvider` implementations based on the `ReportSource` enum.
-- `com.automation.config`: Global configuration (Security, JWT, Email, App settings).
-- `com.automation.util`: Utility classes, constants, and integration clients (Feign).
-- `com.automation.events`: Async notifications via Spring `@EventListener` (Email/SMS).
+Running needs `DB_HOST` (the full JDBC URL, not a hostname), `DB_USERNAME`, `DB_PASSWORD`, `EMAILUSER`, `EMAILPASSWORD` and `GITHUB_TOKEN`. Payments also need `PAYSTACK_SECRET_KEY` and `PAYSTACK_CALLBACK_URL`. Tests need none of these: they are Mockito unit tests, and there is no Spring context test.
 
-### Technical Stack
-- **Framework**: Spring Boot 3.4.5 / Java 17
-- **Database**: MySQL (8.0+) with Flyway migrations (`src/main/resources/db/migration/`).
-- **Security**: Spring Security + JWT (`jjwt`).
-- **API Docs**: SpringDoc OpenAPI / Swagger (`/swagger-ui.html`).
-- **Storage**: File-based storage managed via `StorageService` (Local/Cloud implementations).
-- **Libraries**: `iTextPDF` / `pdfbox`, `OpenFeign`, `Lombok`, `Thymeleaf` / `FreeMarker`.
-
-## Common Development Tasks
-
-### Adding a New Domain Module
-1. Create a package under `com.automation.core.<module_name>`.
-2. Implement the layers: `model` $\rightarrow$ `repository` $\rightarrow$ `service` $\rightarrow$ `dto` $\rightarrow$ `controller`.
-3. **Crucial**: Place DTOs in `dto.request` or `dto.response`.
-
-### Implementing a New Report
-1. Add a new entry to the `ReportSource` enum.
-2. Create a `ReportProvider` implementation defining `getSource()` and `generateReport()`.
-3. `ReportingDispatcher` automatically detects the provider via Spring DI.
-
-### Sending Notifications
-1. Publish an `EmailNotificationEvent` or `SmsNotificationEvent` using `ApplicationEventPublisher`.
-2. `NotificationService` handles the event via `@EventListener`.
-
-### Database Migrations
-- Use Flyway scripts in `src/main/resources/db/migration/` using the `V<Version>__<Description>.sql` format.
+`settings.xml` (GitHub Packages, `GITHUB_ACTOR`/`GITHUB_TOKEN`) is only used if passed with `-s settings.xml`; normal builds and CI don't need it.
 
 ## Workflow & Branching Policy
 
-- **Branch-First Development:** Verify the current branch before any code changes.
-- **Constraint:** Do not apply changes directly to `main`, `master`, `staging`, `development`, or `pre-development`.
-- **Requirement:** Use dedicated branches: `feature/description` or `fix/issue-name`.
-- **Workflow:** Assess task $\rightarrow$ Check branch $\rightarrow$ Create/Switch branch $\rightarrow$ Implement.
+- Verify the current branch before any code changes. Do not apply changes directly to `main`, `master`, `staging`, `development` or `pre-development`; use `feature/description` or `fix/issue-name` branches.
+- **Pushing to `feature-update` deploys to the live server** (`.github/workflows/deploy.yml`, and `app.yaml` for DigitalOcean App Platform), with tests skipped.
+
+## Architecture
+
+Code lives in `com.automation`. Each domain under `core/` (`abiaid`, `basepa` (environment), `commerce`, `education`, `health`, `lands`, `revenue`, `wardactivity`, ...) has `controller`, `service`, `repository`, `model` and `dto.request`/`dto.response`. Put new DTOs in those two sub-packages. Service package naming varies by domain (`service/serviceImpl`, `service/XServiceImpl/`, or flat); follow the domain you are in.
+
+### Application lifecycle and payment
+
+`ApplicationWorkflowService` (`core/inspection/service`) is the only place that opens an application, marks it paid, changes its status or issues a permit: submitted (`UNPAID`) → `PAID` → reviewed by an officer → approved by a super admin → permit PDF. Domain services save their entity and call `open(...)`; their approve/reject methods delegate to `changeStatus(...)`. Never set an entity's status directly, as that bypasses the payment and role checks.
+
+To add a payable service: add a `ServiceType`, a relation on `Inspection`, and branches in `ApplicationWorkflowService` (`updateApplication`, `generateOtherPermit`). The `ServiceType` name is both the tracking `serviceId` and the `revenueHeadCode` that holds its fee.
+
+Payments (`core/payment`) use Paystack. `PaymentService` calls Paystack outside any database transaction; `PaymentSettlementService.settle` applies results under a row lock and is idempotent, since the webhook and the callback page race. A null `paymentStatus` means the record predates online payment and is exempt. See `docs/payment-flow.md` for the flow and setup.
+
+Inspection relations are `@OneToOne` with unique indexes, so renewals reopen the existing inspection and get a new tracking record. CofO, ground rent and the document-upload statutory allocation flow have no inspection or tracking and do not take payment.
+
+There are two status enums: `util.enums.Status` (entities, inspections) and `tracking.enums.ApplicationStatus` (tracking). Several entities store `Status` by ordinal, so only append new values. `core.global.model.Approval` is an empty placeholder.
+
+Throw `ApiException(HttpStatus, message)` for expected failures; `GlobalException` and `CustomException` become HTTP 500.
+
+### Notifications
+
+`NotificationService` routes `EmailNotificationEvent` by its `type` string (`request`, `welcome`, `password`, `welcome-admin`); any other type, including the `default` set by the two-argument constructor, is silently dropped. The `request` handler passes every event field to `applicationSubmitted.ftl`, so publish it with the seven-argument constructor, which fills all the variables that template needs. The other handlers copy only specific keys, so a new template variable must be added there too. The SMS handler is commented out, so `SmsNotificationEvent` does nothing. `@EnableAsync` is not set, so `@Async` handlers run synchronously on the request thread.
+
+### Security
+
+Stateless JWT. URL rules are in `WebSecurityConfig`, where the first match wins: the broad `permitAll()` list precedes the role rules, so later rules under prefixes such as `/api/business/**` have no effect. Check that list when adding endpoints. Method security (`@PreAuthorize`) is enabled; authorities are `ROLE_` + the role's value (e.g. `ROLE_SUPERADMIN`). Use `SecurityUtils` for the current user's email and admin checks. CORS origins are hardcoded in the same class.
+
+### Reporting
+
+`ReportingDispatcher` maps `ReportSource` to `ReportProvider` beans. To add a report, add an enum value and a `@Service` provider in `core/reporting/provider/impl`. Return DTOs rather than entities, which cause circular-reference failures in JSON.
+
+### File storage
+
+Two mechanisms exist: `FileStorageUtil` writes to the local `uploads/` directory (`commerce`, `basepa`), while `lands` uses `StorageService`, with the implementation chosen by `@Qualifier`. The active `CloudStorageService` is not a bucket: it commits each uploaded file through the GitHub contents API to the repo and branch in the `github.*` properties, currently `feature-update`, the deploy branch.
+
+### Database
+
+Flyway (`src/main/resources/db/migration/`) and Hibernate `ddl-auto=update` are both active, so entity changes alter the schema even without a migration. Name migrations `V<n>__<description>.sql` with a **double** underscore; `V4_insert_user_staff_role.sql` has a single one, so Flyway does not recognise it as a migration. An empty database cannot be migrated from scratch: V3 seeds tables that only Hibernate creates, after Flyway has run.

@@ -1,5 +1,8 @@
 package com.automation.core.tracking.model;
 
+import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.JdbcTypeCode;
+import com.automation.core.payment.enums.PaymentStatus;
 import com.automation.core.global.model.User;
 import com.automation.core.tracking.enums.ActionType;
 import com.automation.core.tracking.enums.ApplicationStatus;
@@ -53,6 +56,14 @@ public class ApplicationTracking {
 
     @Enumerated(EnumType.STRING)
     private ActionType actionType;
+
+    /** Null when the application does not require online payment. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 20)
+    private PaymentStatus paymentStatus;
+
+    private String permitUrl;
 
     @CreationTimestamp
     @Column(updatable = false)

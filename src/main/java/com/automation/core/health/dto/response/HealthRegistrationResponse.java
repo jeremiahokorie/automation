@@ -1,5 +1,6 @@
 package com.automation.core.health.dto.response;
 
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import lombok.Data;
 import java.time.LocalDateTime;
 
@@ -14,6 +15,8 @@ public class HealthRegistrationResponse {
     private String ownerName;
     private String status;
     private String permitUrl;
+    /** Only set in the response to a new submission. */
+    private ApplicationPaymentInfo payment;
     private LocalDateTime createdAt;
 }
 

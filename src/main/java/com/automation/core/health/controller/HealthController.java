@@ -1,5 +1,7 @@
 package com.automation.core.health.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.automation.util.SecurityUtils;
 import com.automation.core.health.dto.request.HealthFacilityRegistrationRequest;
 import com.automation.core.health.dto.request.ResearchEthicalApprovalRequest;
 import com.automation.core.health.dto.response.HealthRegistrationResponse;
@@ -66,6 +68,7 @@ public class HealthController {
     }
 
     @PutMapping("/review/{id}")
+    @PreAuthorize(SecurityUtils.IS_OFFICER)
     @ApiOperation("Update application status (Admin only)")
     public ResponseEntity<Void> updateStatus(
             @PathVariable Long id,
@@ -77,11 +80,12 @@ public class HealthController {
     }
 
     @PutMapping("/approve/{id}")
-    @ApiOperation("Final approval and licence issuance (Admin only)")
+    @PreAuthorize("hasRole('SUPERADMIN')")
+    @ApiOperation("Final approval; generates and issues the licence (Super admin only)")
     public ResponseEntity<Void> approve(
             @PathVariable Long id,
-            @RequestParam String permitUrl) {
-        healthService.approveFacility(id, permitUrl);
+            @RequestParam(defaultValue = "Licence issued") String comment) {
+        healthService.updateFacilityStatus(id, Status.APPROVED, SecurityUtils.getCurrentUserEmail(), comment);
         return ResponseEntity.ok().build();
     }
 }

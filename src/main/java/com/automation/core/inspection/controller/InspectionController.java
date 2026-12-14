@@ -1,6 +1,8 @@
 package com.automation.core.inspection.controller;
 
 
+import org.springframework.security.access.prepost.PreAuthorize;
+import com.automation.util.SecurityUtils;
 import com.automation.core.basepa.dto.response.EnvironmentResponse;
 import com.automation.core.commerce.dto.request.ApprovalandRejectRequest;
 import com.automation.core.commerce.dto.response.ApprovalandRejectResponse;
@@ -32,6 +34,7 @@ public class InspectionController {
     private final InspectionService inspectionService;
 
 
+    @PreAuthorize("isAuthenticated()")
     @PostMapping("create-inspection")
     @ApiOperation(value = "create a new inspection request",
             notes = "This endpoint creates a new inspection request")
@@ -43,6 +46,7 @@ public class InspectionController {
         return new ResponseEntity<>(appResponse, HttpStatus.OK);
     }
 
+    @PreAuthorize(SecurityUtils.IS_OFFICER)
     @GetMapping("/pending-inspection")
     @ApiOperation(value = "get all pending inspection requests",
             notes = "This endpoint returns all pending inspection requests")
@@ -53,6 +57,7 @@ public class InspectionController {
                        .status(HttpStatus.OK.value()).data(responses).error("").build());
     }
 
+    @PreAuthorize(SecurityUtils.IS_OFFICER)
     @GetMapping("/paginated/inspection")
     @ApiOperation(value = "get all inspection requests with pagination",
             notes = "This endpoint returns all inspection requests with pagination")
@@ -70,6 +75,7 @@ public class InspectionController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize(SecurityUtils.IS_OFFICER)
     @GetMapping("/paginated/inspection/{offset}/{pageSize}")
     @ApiOperation(value = "get all inspection requests with pagination",
             notes = "This endpoint returns all inspection requests with pagination")
@@ -87,6 +93,7 @@ public class InspectionController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize(SecurityUtils.IS_OFFICER)
     @PutMapping("/{id}/status")
     @ApiOperation(value = "update inspection status",
             notes = "This endpoint updates the status of an inspection request")

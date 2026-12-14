@@ -14,7 +14,6 @@ public interface ApplicationTrackingService {
     // Integration methods for MDA services
     String registerApplication(String serviceId, Long applicationId, User user);
     void updateStatus(String trackingReference, ApplicationStatus status, String stage, String officer, String comment);
-    void updateStatusByApplicationId(Long applicationId, ApplicationStatus status, String stage, String officer, String comment);
     void requestCitizenAction(String trackingReference, ActionType type, String message);
     void clearCitizenAction(String trackingReference);
 
@@ -22,6 +21,9 @@ public interface ApplicationTrackingService {
     Page<TrackingApplicationResponse> findMyApplications(User user, String search, ApplicationStatus status, String mdaId, String serviceId, Pageable pageable);
     TrackingDetailsResponse getTrackingDetails(String trackingReference, User user);
     TrackingSummaryResponse getTrackingSummary(User user);
+
+    /** Stored location of the issued permit. Available to the applicant and to admins. */
+    String getPermitUrl(String trackingReference, User user);
 
     // Filter Data methods
     java.util.List<com.automation.core.mda.dto.response.mdaResponse> getAllMDAs();

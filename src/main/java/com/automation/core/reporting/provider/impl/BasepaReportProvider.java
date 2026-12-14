@@ -103,7 +103,6 @@ public class BasepaReportProvider implements ReportProvider {
                                 .hasEnvironmentalAudit(e.getHasEnvironmentalAudit())
                                 .applicationDate(e.getApplicationDate())
                                 .status(e.getStatus())
-                                .authorizationUrl(e.getAuthorizationUrl())
                                 .build())
                         .collect(Collectors.toList());
                 content = ReportUtil.generateJsonReport(dtos);

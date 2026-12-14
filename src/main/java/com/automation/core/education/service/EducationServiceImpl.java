@@ -1,5 +1,10 @@
 package com.automation.core.education.service;
 
+import com.automation.core.inspection.repository.InspectionRepository;
+import com.automation.core.inspection.model.Inspection;
+import com.automation.core.tracking.enums.ServiceType;
+import com.automation.core.inspection.service.ApplicationWorkflowService;
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.core.education.dto.request.LessonCentreRegistrationRequest;
 import com.automation.core.education.dto.request.SchoolRegistrationRequest;
 import com.automation.core.education.dto.response.EducationRegistrationResponse;
@@ -11,25 +16,16 @@ import com.automation.core.education.repository.SchoolRegistrationRepository;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
-import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
-import com.automation.core.inspection.dto.request.InspectionRequest;
-import com.automation.core.inspection.service.InspectionService.InspectionService;
-import com.automation.core.tracking.enums.ApplicationStatus;
-import com.automation.core.tracking.service.ApplicationTrackingService;
-import com.automation.events.EmailNotificationEvent;
 import com.automation.util.enums.Status;
 import com.automation.util.SecurityUtils;
-import com.google.common.collect.ImmutableMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.*;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -38,10 +34,9 @@ public class EducationServiceImpl implements EducationService {
 
     private final SchoolRegistrationRepository schoolRepository;
     private final LessonCentreRegistrationRepository lessonCentreRepository;
-    private final ApplicationTrackingService trackingService;
     private final UserRepository userRepository;
-    private final InspectionService inspectionService;
-    private final ApplicationEventPublisher publisher;
+    private final InspectionRepository inspectionRepository;
+    private final ApplicationWorkflowService workflowService;
 
     @Override
     @Transactional
@@ -59,13 +54,17 @@ public class EducationServiceImpl implements EducationService {
                     .build();
 
             school = schoolRepository.save(school);
-            trackingService.registerApplication("SCHOOL_REG", school.getId(), getCurrentUser());
 
-
-            // Trigger Inspection
-            createInspectionRequest(school.getSchoolName(), "SCHOOL", school);
-            publisher.publishEvent(new EmailNotificationEvent(this, "request", ImmutableMap.of("recipient", school.getEmail(), "name", school.getSchoolName() + "  " + school.getOwnerName())));
-            return mapToResponse(school);
+            Inspection inspection = new Inspection();
+            inspection.setSourceService("EDUCATION");
+            inspection.setApplicantName(school.getSchoolName());
+            inspection.setApplicationType("SCHOOL");
+            inspection.setSchoolRegistration(school);
+            ApplicationPaymentInfo payment = workflowService.open(ServiceType.SCHOOL_REG,
+                    school.getId(), school.getCreatedBy(), inspection, school.getEmail());
+            EducationRegistrationResponse response = mapToResponse(school);
+            response.setPayment(payment);
+            return response;
 
         } catch (Exception e) {
             log.error("Error occurred while registering school facility: {}", e.getMessage(), e);
@@ -88,74 +87,26 @@ public class EducationServiceImpl implements EducationService {
                 .build();
 
         centre = lessonCentreRepository.save(centre);
-        trackingService.registerApplication("LESSON_CENTRE_REG", centre.getId(), getCurrentUser());
 
-        // Trigger Inspection
-        createInspectionRequest(centre.getCentreName(), "LESSON_CENTRE", centre);
+        Inspection inspection = new Inspection();
+        inspection.setSourceService("EDUCATION");
+        inspection.setApplicantName(centre.getCentreName());
+        inspection.setApplicationType("LESSON_CENTRE");
+        inspection.setLessonCentreRegistration(centre);
+        ApplicationPaymentInfo payment = workflowService.open(ServiceType.LESSON_CENTRE_REG,
+                centre.getId(), centre.getCreatedBy(), inspection, centre.getEmail());
 
-
-        return mapToResponse(centre);
+        EducationRegistrationResponse response = mapToResponse(centre);
+        response.setPayment(payment);
+        return response;
     }
-
-    private void createInspectionRequest(String name, String type, SchoolRegistration school) {
-        InspectionRequest inspectionRequest = InspectionRequest.builder()
-                .requestId(UUID.randomUUID())
-                .sourceService("EDUCATION")
-                .applicantName(name)
-                .applicationType(type)
-                .status(Status.PENDING)
-                .build();
-        inspectionService.createInspection(inspectionRequest, school);
-    }
-
-    private void createInspectionRequest(String name, String type, LessonCentre centre) {
-        InspectionRequest inspectionRequest = InspectionRequest.builder()
-                .requestId(UUID.randomUUID())
-                .sourceService("EDUCATION")
-                .applicantName(name)
-                .applicationType(type)
-                .status(Status.PENDING)
-                .build();
-        inspectionService.createInspection(inspectionRequest, centre);
-    }
-
 
     @Override
     @Transactional
     public void updateSchoolStatus(Long id, Status status, String officer, String comment) {
-        SchoolRegistration school = schoolRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("School not found"));
-
-        school.setStatus(status);
-        schoolRepository.save(school);
-
-        ApplicationStatus trackingStatus = mapToTrackingStatus(status);
-        trackingService.updateStatusByApplicationId(id, trackingStatus, status.name(), officer, comment);
-    }
-
-    @Override
-    @Transactional
-    public void updateLessonCentreStatus(Long id, Status status, String officer, String comment) {
-        LessonCentre centre = lessonCentreRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("Lesson centre not found"));
-        centre.setStatus(status);
-        lessonCentreRepository.save(centre);
-
-        ApplicationStatus trackingStatus = mapToTrackingStatus(status);
-        trackingService.updateStatusByApplicationId(id, trackingStatus, status.name(), officer, comment);
-    }
-
-    @Override
-    @Transactional
-    public void approveSchool(Long id, String permitUrl) {
-        SchoolRegistration school = schoolRepository.findById(id)
-                .orElseThrow(() -> new RuntimeException("School not found"));
-
-        school.setStatus(Status.APPROVED);
-        school.setPermitUrl(permitUrl);
-        school.setPermitGeneratedDate(LocalDateTime.now());
-        schoolRepository.save(school);
-        trackingService.updateStatusByApplicationId(id, ApplicationStatus.APPROVED, "APPROVED", "System", "Licence issued successfully");
+        Inspection inspection = inspectionRepository.findFirstBySchoolRegistrationIdOrderByIdDesc(id)
+                .orElseThrow(() -> new ResourceNotFoundException("No inspection exists for this school"));
+        workflowService.changeStatus(inspection, status, officer, comment);
     }
 
     @Override
@@ -249,18 +200,6 @@ public class EducationServiceImpl implements EducationService {
         response.setPermitUrl(centre.getPermitUrl());
         response.setCreatedAt(centre.getCreatedAt());
         return response;
-    }
-
-    private ApplicationStatus mapToTrackingStatus(Status status) {
-        return switch (status) {
-            case PENDING -> ApplicationStatus.PENDING;
-            case UNDER_REVIEW -> ApplicationStatus.IN_REVIEW;
-            case REVIEWED -> ApplicationStatus.ACTION_REQUIRED;
-            case VERIFIED -> ApplicationStatus.IN_REVIEW;
-            case APPROVED -> ApplicationStatus.APPROVED;
-            case REJECTED -> ApplicationStatus.REJECTED;
-            default -> ApplicationStatus.PENDING;
-        };
     }
 
     private User getCurrentUser() {

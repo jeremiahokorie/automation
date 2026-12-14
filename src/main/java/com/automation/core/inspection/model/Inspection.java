@@ -1,6 +1,10 @@
 package com.automation.core.inspection.model;
 
 
+import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.JdbcTypeCode;
+import com.automation.core.health.model.ResearchEthicalApproval;
+import com.automation.core.payment.enums.PaymentStatus;
 import com.automation.core.basepa.model.EnvironmentApplication;
 import com.automation.core.commerce.model.BusinessRegistration;
 import com.automation.core.education.model.LessonCentre;
@@ -42,7 +46,15 @@ public class Inspection {
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
-    private String paymentStatus;
+
+    /** Officers cannot process an UNPAID application. Null on records created before online payment existed. */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(length = 20)
+    private PaymentStatus paymentStatus;
+
+    @Column(unique = true)
+    private String trackingReference;
 
     @PrePersist
     public void prePersist() {
@@ -73,6 +85,10 @@ public class Inspection {
     @OneToOne
     @JoinColumn(name = "lesson_centre_registration_id")
     private LessonCentre lessonCentreRegistration;
+
+    @OneToOne
+    @JoinColumn(name = "research_ethical_approval_id")
+    private ResearchEthicalApproval researchEthicalApproval;
 
     @OneToOne
     @JoinColumn(name = "statutory_allocation_applications_id")

@@ -1,5 +1,6 @@
 package com.automation.util;
 
+import java.util.Map;
 import com.automation.core.commerce.model.BusinessRegistration;
 import com.itextpdf.text.*;
 import com.itextpdf.text.pdf.PdfPTable;
@@ -155,6 +156,37 @@ public class PermitUtil {
             return out.toByteArray();
         } catch (Exception e) {
             throw new RuntimeException("Failed to generate Environment Permit PDF", e);
+        }
+    }
+
+    /** A one-page licence for services without a dedicated layout. */
+    public static byte[] generateLicence(String ministry, String title, Map<String, String> details) {
+        try (ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            Document document = new Document(PageSize.A4);
+            PdfWriter.getInstance(document, out);
+            document.open();
+
+            Paragraph header = new Paragraph(ministry, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 18));
+            header.setAlignment(Element.ALIGN_CENTER);
+            document.add(header);
+            Paragraph subHeader = new Paragraph(title, FontFactory.getFont(FontFactory.HELVETICA_BOLD, 14));
+            subHeader.setAlignment(Element.ALIGN_CENTER);
+            document.add(subHeader);
+            document.add(new Paragraph("\n"));
+
+            Font labelFont = FontFactory.getFont(FontFactory.HELVETICA_BOLD, 12);
+            Font valueFont = FontFactory.getFont(FontFactory.HELVETICA, 12);
+            PdfPTable table = new PdfPTable(2);
+            table.setWidthPercentage(100);
+            details.forEach((label, value) -> addCell(table, label, value, labelFont, valueFont));
+            addCell(table, "Date Issued:", LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMMM yyyy")), labelFont, valueFont);
+            document.add(table);
+
+            document.add(new Paragraph("\n\n\n__________________________\nAuthorised Signatory", valueFont));
+            document.close();
+            return out.toByteArray();
+        } catch (Exception e) {
+            throw new RuntimeException("Failed to generate " + title + " PDF", e);
         }
     }
 }

@@ -12,8 +12,6 @@ public interface EducationService {
     EducationRegistrationResponse registerSchool(SchoolRegistrationRequest request);
     EducationRegistrationResponse registerLessonCentre(LessonCentreRegistrationRequest request);
     void updateSchoolStatus(Long id, Status status, String officer, String comment);
-    void updateLessonCentreStatus(Long id, Status status, String officer, String comment);
-    void approveSchool(Long id, String permitUrl);
 
     Page<EducationRegistrationResponse> getSchools(int page, int size, String sortBy, String sortDir, Status status);
     Page<EducationRegistrationResponse> getLessonCentres(int page, int size, String sortBy, String sortDir, Status status);

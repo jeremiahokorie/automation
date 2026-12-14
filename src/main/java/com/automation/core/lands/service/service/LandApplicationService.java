@@ -1,5 +1,6 @@
 package com.automation.core.lands.service.service;
 
+import com.automation.core.lands.dto.response.LandSubmissionResponse;
 import com.automation.core.commerce.dto.response.LandApplicationSummaryResponse;
 import com.automation.core.lands.dto.request.CustomaryAllocationRequest;
 import com.automation.core.lands.dto.request.LandApplicationRequest;
@@ -26,13 +27,9 @@ public interface LandApplicationService {
 
     List<LandApplicationResponse> getFilteredReport(LandApplicationType applicationType, String applicantName, ReportType reportType, LocalDate startDate, LocalDate endDate);
 
-    Map<String, String> customLandApplication(CustomaryAllocationRequest customaryAllocationRequest, Map<String, MultipartFile> documents) throws IOException;
+    LandSubmissionResponse submitCustomaryApplication(CustomaryAllocationRequest request, Map<String, MultipartFile> files) throws IOException;
 
-    Map<String, String> statutoryallocation(StatutoryApplicationRequest statutoryApplicationRequest, Map<String, MultipartFile> documents) throws IOException;
-
-    Map<String, String> submitCustomaryApplication(CustomaryAllocationRequest request, Map<String, MultipartFile> files) throws IOException;
-
-    Map<String, String> submitStatutoryApplication(StatutoryApplicationRequest request, Map<String, MultipartFile> files) throws IOException;
+    LandSubmissionResponse submitStatutoryApplication(StatutoryApplicationRequest request, Map<String, MultipartFile> files) throws IOException;
 
     List<StatutoryApplicationResponse> getAllStatutoryAllocations();
 
@@ -42,11 +39,11 @@ public interface LandApplicationService {
 
     LandApplicationSummaryResponse getAllCustomarySummary();
 
-    Long saveFormRequest(CustomaryAllocationRequest formRequest);
+    LandSubmissionResponse saveFormRequest(CustomaryAllocationRequest formRequest);
 
     void uploadFilesCustomary(Long formId, MultipartFile passportPhoto, MultipartFile taxClearance, MultipartFile affidavit, MultipartFile communityConsentLetter, MultipartFile developmentSketch) throws IOException;
 
-    Long saveStatutoryFormRequest(StatutoryApplicationRequest formRequest);
+    LandSubmissionResponse saveStatutoryFormRequest(StatutoryApplicationRequest formRequest);
 
     void uploadFilesStatutory(Long formId, MultipartFile passportPhoto, MultipartFile taxClearance, MultipartFile affidavit, MultipartFile communityConsentLetter, MultipartFile developmentSketch, MultipartFile oathDeclaration) throws IOException;
 }

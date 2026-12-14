@@ -1,5 +1,6 @@
 package com.automation.core.lands.controller;
 
+import com.automation.core.lands.dto.response.LandSubmissionResponse;
 import com.automation.core.basepa.dto.response.EnvironmentSummaryResponse;
 import com.automation.core.commerce.dto.response.LandApplicationSummaryResponse;
 import com.automation.core.global.dto.response.AppResponse;
@@ -43,8 +44,9 @@ public class LandApplicationController {
             @RequestPart("data") CustomaryAllocationRequest request,
             @RequestPart(value = "files", required = false) Map<String, MultipartFile> files
     ) throws IOException {
-        Map<String, String> results = landApplicationService.submitCustomaryApplication(request, files);
-        return ResponseEntity.ok(Map.of("message", "Application submitted successfully", "uploads", results));
+        LandSubmissionResponse result = landApplicationService.submitCustomaryApplication(request, files);
+        return ResponseEntity.ok(Map.of("message", "Application submitted successfully",
+                "formId", result.formId(), "uploads", result.uploads(), "payment", result.payment()));
     }
 
 
@@ -53,8 +55,8 @@ public class LandApplicationController {
             description = " This endpoint will return the ID of the request after a successful creation, pass the ID when user is uploading the files from the /upload-customary-files endpoint, Creates a new customary request in the system with the provided information."
     )
     public ResponseEntity<?> submitForm(@RequestBody CustomaryAllocationRequest formRequest) {
-        Long formId = landApplicationService.saveFormRequest(formRequest);
-        return ResponseEntity.ok(Map.of("formId", formId));
+        LandSubmissionResponse result = landApplicationService.saveFormRequest(formRequest);
+        return ResponseEntity.ok(Map.of("formId", result.formId(), "payment", result.payment()));
     }
 
     @PostMapping(value = "/upload-customary-files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)

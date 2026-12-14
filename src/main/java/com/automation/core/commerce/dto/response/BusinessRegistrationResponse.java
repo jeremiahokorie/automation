@@ -1,5 +1,6 @@
 package com.automation.core.commerce.dto.response;
 
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.core.commerce.model.BusinessType;
 import com.automation.util.enums.Status;
 import lombok.AllArgsConstructor;
@@ -25,8 +26,8 @@ public class BusinessRegistrationResponse {
     private boolean isRenewal;
     private String comment;
     private String businessNumber;
-    private String authorizationUrl;
     private Boolean isPayed;
+    private ApplicationPaymentInfo payment;
 //    private BusinessType businessType;
 
 }

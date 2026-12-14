@@ -88,7 +88,6 @@ public class CommerceReportProvider implements ReportProvider {
                                 .isRenewal(b.isRenewal())
                                 .comment(b.getComment())
                                 .businessNumber(b.getBusinessNumber())
-                                .authorizationUrl(b.getAuthorizationUrl())
                                 .isPayed(b.getIsPayed())
                                 .build())
                         .collect(Collectors.toList());

@@ -14,8 +14,6 @@ public interface HealthService {
     HealthRegistrationResponse registerFacility(HealthFacilityRegistrationRequest request);
     HealthRegistrationResponse registerResearch(ResearchEthicalApprovalRequest request);
     void updateFacilityStatus(Long id, Status status, String officer, String comment);
-    void updateResearchStatus(Long id, Status status, String officer, String comment);
-    void approveFacility(Long id, String permitUrl);
 
     Page<HealthRegistrationResponse> getFacilities(int page, int size, String sortBy, String sortDir, Status status);
     Page<HealthRegistrationResponse> getResearchApplications(int page, int size, String sortBy, String sortDir, Status status);

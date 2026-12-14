@@ -37,6 +37,17 @@ public class RevenueHeadServiceImpl implements RevenueHeadService {
     }
 
     @Override
+    @Transactional
+    public RevenueHeadResponse updateRevenueHead(Long id, RevenueHeadRequest request) {
+        RevenueHead revenueHead = revenueHeadRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Revenue Head not found"));
+        revenueHead.setName(request.getName());
+        revenueHead.setRevenueHeadCode(request.getRevenueHeadCode());
+        revenueHead.setAmount(request.getAmount());
+        return mapToResponse(revenueHeadRepository.save(revenueHead));
+    }
+
+    @Override
     public List<RevenueHeadResponse> getAllRevenueHeads() {
         return revenueHeadRepository.findAll().stream()
                 .map(this::mapToResponse)

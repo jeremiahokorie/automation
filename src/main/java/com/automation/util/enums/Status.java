@@ -11,6 +11,6 @@ public enum Status {
     APPROVED,
     REJECTED,
     CANCELLED,
-    VERIFIED,;
+    VERIFIED,
 
 }

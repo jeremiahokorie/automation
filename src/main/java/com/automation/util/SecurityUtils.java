@@ -22,6 +22,15 @@ public class SecurityUtils {
         return (authentication != null) ? authentication.getName() : null;
     }
 
+    /** For {@code @PreAuthorize} on endpoints that process applications. */
+    public static final String IS_OFFICER = "hasAnyAuthority('INSP_W', 'INSP_A', 'ROLE_SUPERADMIN', 'ROLE_SUPER_USER', 'ROLE_ADMIN', 'ROLE_STAFF', 'ROLE_OFFICER')";
+
+    public static boolean isSuperAdmin() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return authentication != null && authentication.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_SUPERADMIN".equals(authority.getAuthority()));
+    }
+
     /**
      * Checks if the currently authenticated user has administrative privileges.
      * @return true if the user has ROLE_ADMIN or ROLE_SUPERADMIN.

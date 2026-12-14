@@ -1,5 +1,11 @@
 package com.automation.core.basepa.service.EnvironmentServiceImpl;
 
+import org.springframework.transaction.annotation.Transactional;
+import com.automation.util.SecurityUtils;
+import com.automation.core.global.exception.ApiException;
+import com.automation.core.tracking.enums.ServiceType;
+import com.automation.core.inspection.service.ApplicationWorkflowService;
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.request.EnvironmentRequest;
 import com.automation.core.basepa.dto.request.PermitRenewRequest;
@@ -8,11 +14,6 @@ import com.automation.core.basepa.dto.response.EnvironmentResponse;
 import com.automation.core.basepa.dto.response.EnvironmentSummaryResponse;
 import com.automation.core.basepa.model.EnvironmentApplication;
 import com.automation.core.basepa.repository.EnvironmentRepository;
-import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
-import com.automation.core.tracking.enums.ApplicationStatus;
-import com.automation.core.tracking.service.ApplicationTrackingService;
-import com.automation.util.PermitUtil;
-import com.automation.util.FileStorageUtil;
 import com.automation.core.basepa.service.EnvironmentService.EnvironmentService;
 import com.automation.core.commerce.dto.request.ApprovalandRejectRequest;
 import com.automation.core.commerce.dto.request.BusinessRenewalRequest;
@@ -21,40 +22,28 @@ import com.automation.core.commerce.dto.response.BusinessRegistrationResponse;
 import com.automation.core.commerce.dto.response.BusinessRenewalResponse;
 import com.automation.core.commerce.dto.response.BusinessSummaryResponse;
 import com.automation.core.commerce.model.BusinessRegistration;
-import com.automation.core.global.exception.CustomException;
-import com.automation.core.global.exception.GlobalException;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
-import com.automation.core.inspection.dto.request.InspectionRequest;
 import com.automation.core.inspection.model.Inspection;
 import com.automation.core.inspection.repository.InspectionRepository;
-import com.automation.core.inspection.service.InspectionService.InspectionService;
-import com.automation.core.payment.dto.request.PaymentRequest;
-import com.automation.core.payment.service.PaymentService;
 import com.automation.util.enums.PermitType;
 import com.automation.util.enums.SourceOfWaste;
 import com.automation.util.enums.Status;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.core.env.Environment;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-import java.io.IOException;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
@@ -62,14 +51,12 @@ import java.util.stream.Collectors;
 @Slf4j
 public class EnvironmentServiceImpl implements EnvironmentService {
     private final EnvironmentRepository environmentRepository;
-    private final PaymentService paymentService;
     private final InspectionRepository inspectionRepository;
     private final UserRepository userRepository;
-    private final FileStorageUtil fileStorageUtil;
-    private final ApplicationTrackingService trackingService;
-    private final ApplicationNotificationService applicationNotificationService;
+    private final ApplicationWorkflowService workflowService;
 
     @Override
+    @Transactional
     public EnvironmentResponse apply(EnvironmentRequest environmentRequest) {
         EnvironmentApplication appyPermit = environmentRepository.findByemail(environmentRequest.getEmail());
 
@@ -92,7 +79,9 @@ public class EnvironmentServiceImpl implements EnvironmentService {
                 environmentRequest.getOperationalLicenseNumber()
         );
         appyPermit.setHasEnvironmentalAudit(true);
-        appyPermit.setIsPayed(true);
+        appyPermit.setIsPayed(false);
+        // Provisional: reset when the permit is issued (the column is NOT NULL)
+        appyPermit.setExpiresAt(LocalDateTime.now().plusYears(1));
         appyPermit.setDisposalFrequency(environmentRequest.getDisposalFrequency());
         appyPermit.setDisposalMethod(environmentRequest.getDisposalMethod());
         appyPermit.setWasteSource(SourceOfWaste.HOUSEHOLD);
@@ -101,37 +90,18 @@ public class EnvironmentServiceImpl implements EnvironmentService {
         // Save application
         appyPermit = environmentRepository.save(appyPermit);
 
-        // Register application in centralized tracking
-        trackingService.registerApplication(
-                "BASEPA_ENV",
-                appyPermit.getId(),
-                appyPermit.getCreatedBy()
-        );
-
-        // Create inspection record
         Inspection inspection = new Inspection();
-
-        inspection.setRequestId(UUID.randomUUID());
         inspection.setSourceService("APPLICATION PERMIT");
-        inspection.setStatus(Status.PENDING);
-        inspection.setCreatedAt(LocalDateTime.now());
-        inspection.setApplicantName(environmentRequest.getApplicantName());
-        inspection.setApplicationType(environmentRequest.getIndustryType());
+        inspection.setApplicantName(appyPermit.getApplicantName());
+        inspection.setApplicationType(appyPermit.getIndustryType());
         inspection.setEnvironment(appyPermit);
-
-        inspectionRepository.save(inspection);
-
-        // Send successful application notification
-        applicationNotificationService.sendApplicationSubmittedEmail(
-                appyPermit.getEmail(),
-                appyPermit.getApplicantName(),
-                "Environmental Permit",
-                String.valueOf(appyPermit.getId()),
-                appyPermit.getApplicationDate(),
-                appyPermit.getStatus().name()
-        );
+        ApplicationPaymentInfo payment = workflowService.open(ServiceType.BASEPA_ENV,
+                appyPermit.getId(), appyPermit.getCreatedBy(), inspection, appyPermit.getEmail());
 
         return EnvironmentResponse.builder()
+                .id(appyPermit.getId())
+                .isPayed(false)
+                .payment(payment)
                 .email(appyPermit.getEmail())
                 .address(appyPermit.getAddress())
                 .applicantName(appyPermit.getApplicantName())
@@ -152,107 +122,6 @@ public class EnvironmentServiceImpl implements EnvironmentService {
                 .facilityAddress(appyPermit.getFacilityAddress())
                 .build();
     }
-//    @Override
-//    public EnvironmentResponse apply(EnvironmentRequest environmentRequest) {
-//        EnvironmentApplication appyPermit = environmentRepository.findByemail(environmentRequest.getEmail());
-//
-//        // Step 2: Build payment request
-////        PaymentRequest paymentRequest = PaymentRequest.builder()
-////                .amount(15000)
-////                .bearer(1)
-////                .callbackUrl("https://bauchi-mda.netlify.app/")
-////                .channels(List.of("card", "bank"))
-////                .customerFirstName(environmentRequest.getApplicantName())
-////                .customerLastName(environmentRequest.getApplicantName())
-////                .customerPhoneNumber(environmentRequest.getPhone())
-////                .email(environmentRequest.getEmail())
-////                .build();
-//
-//        // Step 3: Call the payment gateway
-////        ResponseEntity<String> paymentResponse = paymentService.initializePayment(paymentRequest);
-////        if (paymentResponse.getStatusCode() != HttpStatus.OK) {
-////            throw new GlobalException("Unable to initiate payment");
-////        }
-//
-//        // Step 4: Parse the response JSON
-//        //            ObjectMapper mapper = new ObjectMapper();
-////            JsonNode root = mapper.readTree(paymentResponse.getBody());
-////            int status = root.path("status").asInt();
-////            if (status != 200) {
-////                throw new GlobalException("Payment failed to initialize");
-////            }
-////            String authorizationUrl = root.path("data").path("authorizationUrl").asText();
-////            log.info("Authorization URL: {}", authorizationUrl);
-//
-//        if (appyPermit == null) {
-//            appyPermit = new EnvironmentApplication();
-//            appyPermit.setEmail(environmentRequest.getEmail());
-//            appyPermit.setAddress(environmentRequest.getAddress());
-//            appyPermit.setApplicationDate(LocalDate.now());
-//            appyPermit.setContactPerson(environmentRequest.getContactPerson());
-//            appyPermit.setApplicantName(environmentRequest.getApplicantName());
-//            appyPermit.setFacilityAddress(environmentRequest.getFacilityAddress());
-//            appyPermit.setFacilityName(environmentRequest.getFacilityName());
-//            appyPermit.setStatus(Status.PENDING);
-//            appyPermit.setPermitType(environmentRequest.getPermitType());
-//            appyPermit.setWasteDescription(environmentRequest.getWasteDescription());
-//            appyPermit.setPhone(environmentRequest.getPhone());
-////            appyPermit.setAuthorizationUrl(authorizationUrl);
-//            appyPermit.setIndustryType(environmentRequest.getIndustryType());
-//            appyPermit.setWasteQuantity(environmentRequest.getWasteQuantity());
-//            appyPermit.setOperationalLicenseNumber(environmentRequest.getOperationalLicenseNumber());
-//            appyPermit.setHasEnvironmentalAudit(true);
-//            appyPermit.setIsPayed(true);
-//            appyPermit.setDisposalFrequency(environmentRequest.getDisposalFrequency());
-//            appyPermit.setDisposalMethod(environmentRequest.getDisposalMethod());
-//
-//            appyPermit.setWasteSource(SourceOfWaste.HOUSEHOLD);
-//            appyPermit.setCreatedBy(getCurrentUser());
-//            environmentRepository.save(appyPermit);
-//
-//            // Register in centralized tracking
-//            trackingService.registerApplication("BASEPA_ENV", appyPermit.getId(), appyPermit.getCreatedBy());
-//
-//
-//            Inspection inspection = new Inspection();
-//            inspection.setRequestId(UUID.randomUUID());
-//            inspection.setSourceService("APPLICATION PERMIT");
-//            inspection.setStatus(Status.PENDING);
-//            inspection.setCreatedAt(LocalDateTime.now());
-//            inspection.setApplicantName(environmentRequest.getApplicantName());
-//            inspection.setApplicationType(environmentRequest.getIndustryType());
-//            inspection.setEnvironment(appyPermit);
-//            inspectionRepository.save(inspection);
-//
-//        }
-//        else {
-//            throw new ResourceNotFoundException("Resource Not Found");
-//        }
-//
-//        return EnvironmentResponse.builder()
-//                .email(environmentRequest.getEmail())
-//                .address(environmentRequest.getAddress())
-//                .applicantName(environmentRequest.getApplicantName())
-//                .disposalLocation(environmentRequest.getDisposalLocation())
-//                .disposalMethod(environmentRequest.getDisposalMethod())
-//                .facilityName(environmentRequest.getFacilityName())
-//                .permitType(environmentRequest.getPermitType())
-//                .wasteSource(environmentRequest.getWasteSource())
-//                .applicationDate(environmentRequest.getApplicationDate())
-//                .status(environmentRequest.getStatus())
-//                .wasteQuantity(environmentRequest.getWasteQuantity())
-//                .disposalFrequency(environmentRequest.getDisposalFrequency())
-//                .wasteDescription(environmentRequest.getWasteDescription())
-//                .phone(environmentRequest.getPhone())
-//                .industryType(environmentRequest.getIndustryType())
-//                .operationalLicenseNumber(environmentRequest.getOperationalLicenseNumber())
-//                .contactPerson(environmentRequest.getContactPerson())
-//                .facilityAddress(environmentRequest.getFacilityAddress())
-////                .authorizationUrl(authorizationUrl)
-//                .hasEnvironmentalAudit(environmentRequest.getHasEnvironmentalAudit())
-//                .build();
-//    }
-
     @Override
     public List<EnvironmentResponse> getAll() {
         List<EnvironmentApplication> appyPermit;
@@ -281,138 +150,61 @@ public class EnvironmentServiceImpl implements EnvironmentService {
                 .disposalLocation(permit.getDisposalLocation())
                 .hasEnvironmentalAudit(permit.getHasEnvironmentalAudit())
                 .operationalLicenseNumber(permit.getOperationalLicenseNumber())
+                .isPayed(permit.getIsPayed())
                 .email(permit.getEmail()).build()
         ).collect(Collectors.toList());
     }
 
 
     @Override
+    @Transactional
     public ApprovalResponse approveRequest(Long id, ApprovalRequest commentRequest) {
-        EnvironmentApplication permit = environmentRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Resource Not Found"));
-        permit.setStatus(Status.APPROVED);
-        permit.setComment(commentRequest.getComment());
-        permit.setApprovalDate(LocalDate.now());
-
-        // Update in centralized tracking
-        trackingService.updateStatus(
-            "BASEPA_ENV_" + permit.getId(),
-            ApplicationStatus.APPROVED,
-            "FINAL_APPROVAL",
-            "Officer",
-            commentRequest.getComment()
-        );
-
-        try {
-            byte[] permitPdf = PermitUtil.generateEnvironmentPermit(permit);
-            String filename = "env_permit_" + permit.getId() + "_" + System.currentTimeMillis() + ".pdf";
-            String permitUrl = fileStorageUtil.store(permitPdf, filename);
-            permit.setPermitUrl(permitUrl);
-            permit.setPermitGeneratedDate(LocalDateTime.now());
-        } catch (IOException e) {
-            throw new GlobalException("Failed to generate and store environmental permit");
-        }
-
-        environmentRepository.save(permit);
-        return ApprovalResponse.builder()
-                .comment(permit.getComment())
-                .build();
+        return decide(id, Status.APPROVED, commentRequest.getComment());
     }
 
-
     @Override
+    @Transactional
     public ApprovalResponse rejectRequest(Long id, ApprovalRequest commentRequest) {
-        EnvironmentApplication rejectPermit = environmentRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Resource Not Found"));
-
-        rejectPermit.setStatus(Status.REJECTED);
-        rejectPermit.setComment(commentRequest.getComment());
-        rejectPermit.setRejectionDate(LocalDate.now());
-
-        // Update in centralized tracking
-        trackingService.updateStatus(
-            "BASEPA_ENV_" + rejectPermit.getId(),
-            ApplicationStatus.REJECTED,
-            "REJECTION",
-            "Officer",
-            commentRequest.getComment()
-        );
-        environmentRepository.save(rejectPermit);
-
-        return ApprovalResponse.builder()
-                .comment(rejectPermit.getComment())
-                .id(rejectPermit.getId())
-                .build();
+        return decide(id, Status.REJECTED, commentRequest.getComment());
     }
 
-
+    private ApprovalResponse decide(Long id, Status decision, String comment) {
+        Inspection inspection = inspectionRepository.findFirstByEnvironmentIdOrderByIdDesc(id)
+                .orElseThrow(() -> new ResourceNotFoundException("No inspection exists for this application"));
+        workflowService.changeStatus(inspection, decision, SecurityUtils.getCurrentUserEmail(), comment);
+        return ApprovalResponse.builder().id(id).comment(comment).build();
+    }
 
     @Override
+    @Transactional
     public EnvironmentResponse renewPermit(PermitRenewRequest permitRenewRequest) {
-        EnvironmentApplication renew = environmentRepository.findByoperationalLicenseNumber(permitRenewRequest.getOperationalLicenseNumber()).orElseThrow(()-> new GlobalException("Permit with Operational Id not found"));
+        User user = getCurrentUser();
+        EnvironmentApplication renew = environmentRepository
+                .findByoperationalLicenseNumber(permitRenewRequest.getOperationalLicenseNumber())
+                .filter(permit -> permit.getCreatedBy() == null || permit.getCreatedBy().getId().equals(user.getId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Permit with this operational licence number not found"));
+        if (renew.getStatus() != Status.APPROVED) {
+            throw new ApiException(HttpStatus.CONFLICT, "Only an approved permit can be renewed");
+        }
+
         renew.setStatus(Status.PENDING);
-
-        if (renew.getOperationalLicenseNumber() == null || renew.getOperationalLicenseNumber().isEmpty()) {
-            throw new CustomException("Operational License Number is required for renewal");
-        }
-
-        PaymentRequest paymentRequest = PaymentRequest.builder()
-                .amount(15000)
-                .bearer(1)
-                .callbackUrl("https://example.com/")
-                .channels(List.of("card", "bank"))
-                .customerFirstName("jerry")
-                .customerLastName("imo")
-                .customerPhoneNumber(permitRenewRequest.getOperationalLicenseNumber())
-                .email(permitRenewRequest.getEmail())
-                .build();
-
-        // Step 3: Call the payment gateway
-        ResponseEntity<String> paymentResponse = paymentService.initializePayment(paymentRequest);
-        if (paymentResponse.getStatusCode() != HttpStatus.OK) {
-            throw new GlobalException("Unable to initiate payment");
-        }
-
-        // Step 4: Parse the response JSON
-        try {
-            ObjectMapper mapper = new ObjectMapper();
-            JsonNode root = mapper.readTree(paymentResponse.getBody());
-            int status = root.path("status").asInt();
-            if (status != 200) {
-                throw new GlobalException("Payment failed to initialize");
-            }
-
-//            String authorizationUrl = root.path("data").path("authorizationUrl").asText();
-
+        renew.setIsPayed(false);
+        renew.setRenewedAt(LocalDateTime.now());
         environmentRepository.save(renew);
 
-            Inspection inspection = new Inspection();
-            inspection.setRequestId(UUID.randomUUID());
-            inspection.setSourceService("RENEW APPLICATION PERMIT");
-            inspection.setStatus(Status.PENDING);
-            inspection.setCreatedAt(LocalDateTime.now());
-            inspection.setApplicantName(renew.getApplicantName());
-            inspection.setApplicationType(renew.getIndustryType());
-            inspectionRepository.save(inspection);
+        // The schema allows one inspection per permit, so renewal reopens it; tracking keeps the history
+        Inspection inspection = inspectionRepository
+                .findFirstByEnvironmentIdOrderByIdDesc(renew.getId()).orElseGet(Inspection::new);
+        inspection.setSourceService("RENEW APPLICATION PERMIT");
+        inspection.setApplicantName(renew.getApplicantName());
+        inspection.setApplicationType(renew.getIndustryType());
+        inspection.setEnvironment(renew);
+        ApplicationPaymentInfo payment = workflowService.open(ServiceType.BASEPA_ENV_RENEWAL,
+                renew.getId(), user, inspection, renew.getEmail());
 
-
-        return EnvironmentResponse.builder()
-                .id(renew.getId())
-                .disposalLocation(renew.getDisposalLocation())
-                .disposalMethod(renew.getDisposalMethod())
-                .status(renew.getStatus())
-                .applicantName(renew.getApplicantName())
-                .email(renew.getEmail())
-                .industryType(renew.getIndustryType())
-                .facilityName(renew.getFacilityName())
-                .phone(renew.getPhone())
-//                .authorizationUrl(authorizationUrl)
-                .permitType(renew.getPermitType())
-                .operationalLicenseNumber(renew.getOperationalLicenseNumber()).build();
-        } catch (IOException e) {
-            throw new GlobalException("Payment gateway response parsing error");
-        }
-
+        EnvironmentResponse response = toResponse(renew);
+        response.setPayment(payment);
+        return response;
     }
 
     @Override
@@ -469,7 +261,8 @@ public class EnvironmentServiceImpl implements EnvironmentService {
                         .disposalLocation(permit.getDisposalLocation())
                         .hasEnvironmentalAudit(permit.getHasEnvironmentalAudit())
                         .operationalLicenseNumber(permit.getOperationalLicenseNumber())
-                        .email(permit.getEmail()).build());
+                        .isPayed(permit.getIsPayed())
+                .email(permit.getEmail()).build());
     }
 
     @Override
@@ -503,41 +296,9 @@ public class EnvironmentServiceImpl implements EnvironmentService {
                 .disposalLocation(permit.getDisposalLocation())
                 .hasEnvironmentalAudit(permit.getHasEnvironmentalAudit())
                 .operationalLicenseNumber(permit.getOperationalLicenseNumber())
+                .isPayed(permit.getIsPayed())
                 .email(permit.getEmail()).build();
     }
-
-//    @Override
-//    public Page<EnvironmentResponse> getPaginatedPermits(int offset, int pageSize) {
-//        PageRequest pageRequest = PageRequest.of(offset, pageSize);
-//        Page<EnvironmentApplication> permitsPage;
-//        if (isAdmin()) {
-//            permitsPage = environmentRepository.findAll(pageRequest);
-//        } else {
-//            permitsPage = environmentRepository.findByCreatedBy(getCurrentUser(), pageRequest);
-//        }
-//        return permitsPage.map(permit -> EnvironmentResponse.builder()
-//                        .id(permit.getId())
-//                        .phone(permit.getPhone())
-//                        .applicationDate(permit.getApplicationDate())
-//                        .status(permit.getStatus())
-//                        .facilityName(permit.getFacilityName())
-//                        .disposalLocation(permit.getDisposalLocation())
-//                        .facilityAddress(permit.getFacilityAddress())
-//                        .industryType(permit.getIndustryType())
-//                        .applicantName(permit.getApplicantName())
-//                        .contactPerson(permit.getContactPerson())
-//                        .address(permit.getAddress())
-//                        .authorizationUrl(permit.getAuthorizationUrl())
-//                        .permitType(permit.getPermitType())
-//                        .wasteQuantity(permit.getWasteQuantity())
-//                        .disposalFrequency(permit.getDisposalFrequency())
-//                        .disposalMethod(permit.getDisposalMethod())
-//                        .disposalLocation(permit.getDisposalLocation())
-//                        .hasEnvironmentalAudit(permit.getHasEnvironmentalAudit())
-//                        .operationalLicenseNumber(permit.getOperationalLicenseNumber())
-//                        .email(permit.getEmail()).build());
-//
-//    }
 
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext()

@@ -1,5 +1,6 @@
 package com.automation.core.commerce.dto.response;
 
+import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.util.enums.Status;
 import lombok.Builder;
 import lombok.Data;
@@ -15,5 +16,5 @@ public class BusinessRenewalResponse {
     private Status status;
     private LocalDate renewalDate;
     private String comment;
-    private String authorizationUrl;
+    private ApplicationPaymentInfo payment;
 }

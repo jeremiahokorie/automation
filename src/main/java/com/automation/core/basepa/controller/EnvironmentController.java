@@ -1,5 +1,7 @@
 package com.automation.core.basepa.controller;
 
+import com.automation.util.SecurityUtils;
+import com.automation.util.FileStorageUtil;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.request.EnvironmentRequest;
 import com.automation.core.basepa.dto.request.PermitRenewRequest;
@@ -10,15 +12,9 @@ import com.automation.core.basepa.service.EnvironmentService.EnvironmentService;
 import com.automation.core.commerce.dto.response.BusinessRegistrationResponse;
 import com.automation.core.commerce.dto.response.BusinessSummaryResponse;
 import com.automation.core.global.dto.response.AppResponse;
-import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.net.MalformedURLException;
-import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.util.constant.AppConstant;
 import io.swagger.annotations.ApiOperation;
 import io.swagger.annotations.ApiParam;
@@ -37,8 +33,8 @@ import java.util.List;
 @RequestMapping("/api/environment")
 @RequiredArgsConstructor
 public class EnvironmentController {
+    private final FileStorageUtil fileStorageUtil;
     private final EnvironmentService environmentService;
-    private final ApplicationNotificationService applicationNotificationService;
 
     @PostMapping("/apply")
     @ApiOperation(value = "apply for an environment permit",
@@ -94,6 +90,7 @@ public class EnvironmentController {
     }
 
     @PutMapping("/{id}/approve")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @ApiOperation(value = "approve environment permit",
             notes = "This endpoint approves an environment permit by its ID")
     public ResponseEntity<AppResponse<ApprovalResponse>> approvePermit(
@@ -110,6 +107,7 @@ public class EnvironmentController {
     }
 
     @PutMapping("/{id}/reject")
+    @PreAuthorize(SecurityUtils.IS_OFFICER)
     @ApiOperation(value = "reject environment permit",
             notes = "This endpoint rejects an environment permit by its ID")
     public ResponseEntity<AppResponse<ApprovalResponse>> rejectBusiness(
@@ -151,15 +149,9 @@ public class EnvironmentController {
             notes = "This endpoint allows downloading the approved environmental permit")
     public ResponseEntity<Resource> downloadPermit(@PathVariable Long id) {
         String permitUrl = environmentService.getPermitUrl(id);
-        Path path = Paths.get(permitUrl);
-        try {
-            Resource resource = new UrlResource(path.toUri());
-            return ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_PDF)
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + path.getFileName().toString() + "\"")
-                    .body(resource);
-        } catch (MalformedURLException e) {
-            throw new ResourceNotFoundException("Permit file not found");
-        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"permit.pdf\"")
+                .body(fileStorageUtil.load(permitUrl));
     }
 }

@@ -1,5 +1,7 @@
 package com.automation.core.commerce.controller;
 
+import com.automation.util.SecurityUtils;
+import com.automation.util.FileStorageUtil;
 import com.automation.core.commerce.dto.request.ApprovalandRejectRequest;
 import com.automation.core.commerce.dto.request.BusinessRegistrationRequest;
 import com.automation.core.commerce.dto.request.BusinessRenewalRequest;
@@ -9,13 +11,8 @@ import com.automation.core.commerce.service.service.BusinessRegistrationService;
 import com.automation.core.commerce.service.service.BusinessTypeService;
 import com.automation.core.global.dto.response.AppResponse;
 import org.springframework.core.io.Resource;
-import org.springframework.core.io.UrlResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.net.MalformedURLException;
-import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.commerce.model.BusinessRegistration;
 import com.automation.core.commerce.repository.BusinessRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +36,7 @@ import java.util.List;
 @RequestMapping("/business")
 @RequiredArgsConstructor
 public class BusinessRegistrationController {
+    private final FileStorageUtil fileStorageUtil;
     private final BusinessRegistrationService businessRegistrationService;
     private final BusinessTypeService businessTypeService;
 
@@ -122,6 +120,7 @@ public class BusinessRegistrationController {
     }
 
     @PutMapping("/{businessNumber}/approve")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @ApiOperation(value = "approve a business",
             notes = "This endpoint approves a business by its business number")
     public ResponseEntity<AppResponse<ApprovalandRejectResponse>> approveBusiness(
@@ -139,6 +138,7 @@ public class BusinessRegistrationController {
     }
 
     @PutMapping("/{businessNumber}/reject")
+    @PreAuthorize(SecurityUtils.IS_OFFICER)
     @ApiOperation(value = "reject a business",
             notes = "This endpoint rejects a business by its business number")
     public ResponseEntity<AppResponse<ApprovalandRejectResponse>> rejectBusiness(
@@ -200,15 +200,9 @@ public class BusinessRegistrationController {
             notes = "This endpoint allows downloading the approved business premises permit")
     public ResponseEntity<Resource> downloadPermit(@PathVariable String businessNumber) {
         String permitUrl = businessRegistrationService.getPermitUrl(businessNumber);
-        Path path = Paths.get(permitUrl);
-        try {
-            Resource resource = new UrlResource(path.toUri());
-            return ResponseEntity.ok()
-                    .contentType(MediaType.APPLICATION_PDF)
-                    .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + path.getFileName().toString() + "\"")
-                    .body(resource);
-        } catch (MalformedURLException e) {
-            throw new ResourceNotFoundException("Permit file not found");
-        }
+        return ResponseEntity.ok()
+                .contentType(MediaType.APPLICATION_PDF)
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"permit.pdf\"")
+                .body(fileStorageUtil.load(permitUrl));
     }
 }
