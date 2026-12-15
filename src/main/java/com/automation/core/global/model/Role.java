@@ -12,6 +12,7 @@ import lombok.NoArgsConstructor;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 @Data
@@ -38,10 +39,12 @@ public class Role {
     public List<String>getAuthorities(){
         List<String> authorities = new ArrayList<>();
         authorities.add("ROLE_" + value);
-        for (Permission permission : permissions) {
-            authorities.add(permission.getValue());
-        }
-
+        authorities.addAll(permissionValues());
         return authorities;
+    }
+
+    public List<String> permissionValues() {
+        return permissions == null ? List.of()
+                : permissions.stream().map(Permission::getValue).filter(Objects::nonNull).distinct().toList();
     }
 }

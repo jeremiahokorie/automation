@@ -82,7 +82,7 @@ class CentralReportingServiceTest {
 
     @Test
     void tooManyRowsIsAnErrorRatherThanAShortenedFile() {
-        loginAs("ROLE_ADMIN");
+        loginAs("REPORT_GEN");
         when(provider.fetch(any(), any(), any())).thenReturn(table(10_001));
         ApiException e = assertThrows(ApiException.class, () -> reporting.export(request().format(ExportFormat.PDF).build()));
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, e.getStatus());
@@ -90,7 +90,7 @@ class CentralReportingServiceTest {
 
     @Test
     void badFiltersAreRejected() {
-        loginAs("ROLE_ADMIN");
+        loginAs("REPORT_GEN");
         ReportRequest reversed = request().startDate(LocalDate.of(2026, 2, 1)).endDate(LocalDate.of(2026, 1, 1)).build();
         assertEquals(HttpStatus.BAD_REQUEST, assertThrows(ApiException.class, () -> reporting.export(reversed)).getStatus());
         ReportRequest unknown = request().status("NOPE").build();

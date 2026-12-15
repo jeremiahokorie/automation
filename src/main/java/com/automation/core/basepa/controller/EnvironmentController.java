@@ -1,6 +1,5 @@
 package com.automation.core.basepa.controller;
 
-import com.automation.util.SecurityUtils;
 import com.automation.util.FileStorageUtil;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.request.EnvironmentRequest;
@@ -37,6 +36,7 @@ public class EnvironmentController {
     private final EnvironmentService environmentService;
 
     @PostMapping("/apply")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ENV_W')")
     @ApiOperation(value = "apply for an environment permit",
             notes = "This endpoint allows users to apply for an environment permit")
     public ResponseEntity<AppResponse<EnvironmentResponse>> applyPermit(@RequestBody EnvironmentRequest environmentRequest) {
@@ -49,6 +49,7 @@ public class EnvironmentController {
 
 
     @PutMapping("/renew")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ENV_W')")
     @ApiOperation(value = "renew environment permit",
             notes = "This endpoint renews an environment permit")
     public ResponseEntity<AppResponse<EnvironmentResponse>>renewal(@RequestBody PermitRenewRequest permitRenewRequest) {
@@ -61,6 +62,7 @@ public class EnvironmentController {
 
 
     @GetMapping("/getPermits")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ENV_R')")
     @ApiOperation(value = "get all environment permits",
             notes = "This endpoint returns all environment permits")
     public ResponseEntity<AppResponse<List<EnvironmentResponse>>> getPermits() {
@@ -73,6 +75,7 @@ public class EnvironmentController {
 
 
     @GetMapping("/paginated/getPermits")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ENV_R')")
     @ApiOperation(value = "get all environment permits with pagination",
             notes = "This endpoint returns all environment permits with pagination")
     public ResponseEntity<AppResponse<Page<EnvironmentResponse>>> getPermits(
@@ -107,7 +110,7 @@ public class EnvironmentController {
     }
 
     @PutMapping("/{id}/reject")
-    @PreAuthorize(SecurityUtils.IS_OFFICER)
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ENV_A')")
     @ApiOperation(value = "reject environment permit",
             notes = "This endpoint rejects an environment permit by its ID")
     public ResponseEntity<AppResponse<ApprovalResponse>> rejectBusiness(
@@ -131,6 +134,7 @@ public class EnvironmentController {
     }
 
     @GetMapping("/paginated/getPermits/{offset}/{pageSize}")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ENV_R')")
     public ResponseEntity<AppResponse<Page<EnvironmentResponse>>> getPaginatedBusinesses(
             @PathVariable int offset,
             @PathVariable int pageSize) {
@@ -145,6 +149,7 @@ public class EnvironmentController {
     }
 
     @GetMapping("/{id}/permit")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ENV_R')")
     @ApiOperation(value = "download environment permit",
             notes = "This endpoint allows downloading the approved environmental permit")
     public ResponseEntity<Resource> downloadPermit(@PathVariable Long id) {

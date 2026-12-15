@@ -79,6 +79,10 @@ public class User implements Serializable {
     private Date lastPasswordResetDate;
     private Boolean isPayed = false;
 
+    /** True until someone given a default password replaces it. Null on accounts created before this existed. */
+    @JsonIgnore
+    private Boolean mustChangePassword;
+
     private LocalDateTime createdAt;
 
     @Builder.Default
@@ -108,6 +112,16 @@ public class User implements Serializable {
     public List<? extends GrantedAuthority> getAuthorities() {
         return roles.stream().flatMap(r -> r.getAuthorities().stream())
                 .map(SimpleGrantedAuthority::new).collect(Collectors.toList());
+    }
+
+    /** What this user may do. Permissions belong to roles; the permissions column is an unused copy. */
+    public List<String> permissionValues() {
+        return roles == null ? List.of()
+                : roles.stream().flatMap(role -> role.permissionValues().stream()).distinct().sorted().toList();
+    }
+
+    public boolean hasDefaultPassword() {
+        return Boolean.TRUE.equals(mustChangePassword);
     }
 
     @PrePersist

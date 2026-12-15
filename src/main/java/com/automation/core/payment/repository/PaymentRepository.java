@@ -29,7 +29,10 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
 
     Page<Payment> findByUser(User user, Pageable pageable);
 
-    /** Columns match PaymentsReportProvider. A null filter is ignored. */
+    /**
+     * Columns match PaymentsReportProvider. A null filter is ignored. Dates filter on when the money arrived
+     * ({@code paidAt}), falling back to when the payment was started for payments that were never paid.
+     */
     @Query("""
             SELECT p.reference, p.trackingReference, p.serviceType, CONCAT(u.firstName, ' ', u.lastName), u.email,
                    p.amount, p.status, p.channel, p.createdAt, p.paidAt
@@ -37,8 +40,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             WHERE (:ownerId IS NULL OR p.user.id = :ownerId)
               AND (:serviceType IS NULL OR p.serviceType = :serviceType)
               AND (:status IS NULL OR p.status = :status)
-              AND (:start IS NULL OR p.createdAt >= :start)
-              AND (:end IS NULL OR p.createdAt < :end)
+              AND (:start IS NULL OR COALESCE(p.paidAt, p.createdAt) >= :start)
+              AND (:end IS NULL OR COALESCE(p.paidAt, p.createdAt) < :end)
             ORDER BY p.id DESC
             """)
     Page<Object[]> findReportRows(Long ownerId, ServiceType serviceType, TransactionStatus status,
@@ -50,8 +53,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             WHERE (:ownerId IS NULL OR p.user.id = :ownerId)
               AND (:serviceType IS NULL OR p.serviceType = :serviceType)
               AND (:status IS NULL OR p.status = :status)
-              AND (:start IS NULL OR p.createdAt >= :start)
-              AND (:end IS NULL OR p.createdAt < :end)
+              AND (:start IS NULL OR COALESCE(p.paidAt, p.createdAt) >= :start)
+              AND (:end IS NULL OR COALESCE(p.paidAt, p.createdAt) < :end)
               AND p.status = SUCCESS
             """)
     BigDecimal sumReceived(Long ownerId, ServiceType serviceType, TransactionStatus status, LocalDateTime start, LocalDateTime end);

@@ -15,6 +15,8 @@ public interface UserService {
     UserResponse createUser(UserRequest userRequest);
     List<UserResponse> getUsers();
 
+    UserResponse getProfile(String email);
+
     UserResponse deleteById(Long id);
 
     User loadUserByUsername(String email) throws UsernameNotFoundException;

@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.Arrays;
 
 @Data
@@ -38,13 +39,32 @@ public class ReportRequest {
     private Long userId;
     private ExportFormat format;
 
+    /**
+     * Report dates are days in Nigeria. Timestamps are saved in the server's local time (LocalDateTime.now()),
+     * which is UTC on a typical cloud server, so the day's bounds are converted to that zone before comparing.
+     */
+    public static final ZoneId REPORT_ZONE = ZoneId.of("Africa/Lagos");
+
+    /** Midnight at the start of the start date in Nigeria, as server local time. */
     public LocalDateTime startOrNull() {
-        return startDate == null ? null : startDate.atStartOfDay();
+        return startOrNull(ZoneId.systemDefault());
     }
 
-    /** Midnight after the end date, so the whole day is included. */
+    /** Midnight after the end date in Nigeria, as server local time, so the whole day is included. */
     public LocalDateTime endExclusiveOrNull() {
-        return endDate == null ? null : endDate.plusDays(1).atStartOfDay();
+        return endExclusiveOrNull(ZoneId.systemDefault());
+    }
+
+    LocalDateTime startOrNull(ZoneId serverZone) {
+        return startDate == null ? null : lagosMidnightIn(startDate, serverZone);
+    }
+
+    LocalDateTime endExclusiveOrNull(ZoneId serverZone) {
+        return endDate == null ? null : lagosMidnightIn(endDate.plusDays(1), serverZone);
+    }
+
+    private static LocalDateTime lagosMidnightIn(LocalDate date, ZoneId serverZone) {
+        return date.atStartOfDay(REPORT_ZONE).withZoneSameInstant(serverZone).toLocalDateTime();
     }
 
     public <E extends Enum<E>> E statusAs(Class<E> type) {

@@ -24,6 +24,8 @@ public class UserResponse {
     private String zip;
     private String nin;
     private String roleName;
+    /** Role values, e.g. SUPERADMIN. */
+    private List<String> roles;
     private List<String> permissions;
     private Boolean isPayed;
 

@@ -1,5 +1,6 @@
 package com.automation.core.lands.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.response.ApprovalResponse;
 import com.automation.core.global.dto.response.AppResponse;
@@ -24,6 +25,7 @@ public class GroundRentController {
     private final GroundRentService grountRentService;
 
     @PostMapping("/upload")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'GR_W')")
     public ResponseEntity<Map<String, String>> uploadDocuments(@RequestParam String baNo,
                                                                @RequestParam String landNo,
                                                                @RequestParam String record,
@@ -41,6 +43,7 @@ public class GroundRentController {
 
 
     @GetMapping("/all")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'GR_R')")
     public ResponseEntity<AppResponse<List<GroundRentResponse>>> getAllAllocations() {
         List<GroundRentResponse> applyCofO = grountRentService.getCofOs();
         return ResponseEntity.ok().body(AppResponse.<List<GroundRentResponse>>builder()
@@ -50,6 +53,7 @@ public class GroundRentController {
 
 
     @PutMapping("/{id}/approve")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'GR_A')")
     public ResponseEntity<AppResponse<ApprovalResponse>> approvePermit(
             @PathVariable Long id,
             @Valid @RequestBody ApprovalRequest commentRequest) {
@@ -66,6 +70,7 @@ public class GroundRentController {
     }
 
     @PutMapping("/{id}/reject")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'GR_A')")
     public ResponseEntity<AppResponse<ApprovalResponse>> rejectBusiness(
             @PathVariable Long id,
             @RequestBody ApprovalRequest commentRequest) {

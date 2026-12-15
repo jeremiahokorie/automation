@@ -1,5 +1,6 @@
 package com.automation.core.mda.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.automation.core.global.dto.response.AppResponse;
 import com.automation.core.mda.dto.request.mdaRequest;
 import com.automation.core.mda.dto.response.mdaResponse;
@@ -23,6 +24,7 @@ public class mdaController {
     private final mdaService service;
 
     @PostMapping("/mda")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'MDA_W')")
     public ResponseEntity<AppResponse<mdaResponse>> createMda(@RequestBody mdaRequest mdaRequest) {
         mdaResponse mdaResponse = service.createMda(mdaRequest);
         AppResponse<mdaResponse> appResponse = AppResponse.<mdaResponse>builder()
@@ -39,10 +41,16 @@ public class mdaController {
                 .status(HttpStatus.OK.value()).data(responses).build());
     }
 
+    /** Accepts the numeric ID or the MDA code; two separate mappings for the same URL made every delete fail. */
     @DeleteMapping("/mda/{mdaCode}")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'MDA_D')")
     public ResponseEntity<AppResponse<String>> deleteMdaByCode(@PathVariable String mdaCode) {
         try {
-            service.deleteMdaByCode(mdaCode);
+            if (mdaCode.matches("\\d+")) {
+                service.deleteMda(Long.valueOf(mdaCode));
+            } else {
+                service.deleteMdaByCode(mdaCode);
+            }
             return ResponseEntity.ok(
                     new AppResponse<>("MDA deleted successfully", true, null)
             );
@@ -58,6 +66,7 @@ public class mdaController {
     }
 
     @PostMapping("/mda/service")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'MDA_W')")
     public ResponseEntity<AppResponse<mdaResponse>> createMdaWithServices(@RequestParam String mdaName, @RequestBody List<String> services) {
         mdaResponse mda = service.createMdaWithServices(mdaName, services);
         return ResponseEntity.ok().body(AppResponse.<mdaResponse>builder()
@@ -68,14 +77,6 @@ public class mdaController {
     @GetMapping("/{id}/services")
     public ResponseEntity<List<ServicesModel>> getServicesByMda(@PathVariable Long id) {
         return ResponseEntity.ok(service.getServicesByMda(id));
-    }
-
-
-    @DeleteMapping("/mda/{id}")
-    public ResponseEntity<AppResponse<String>> deleteMda(@PathVariable Long id) {
-        String message = service.deleteMda(id);
-        AppResponse<String> response = new AppResponse<>(true, message);
-        return ResponseEntity.ok(response);
     }
 
 

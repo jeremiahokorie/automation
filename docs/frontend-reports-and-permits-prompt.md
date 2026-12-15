@@ -29,7 +29,7 @@ Create one helper and use it for every permit and report:
 
 ## 3. Reports page
 
-One page, used by everyone. **The server decides whose records are included**: citizens get only their own; super admins, super users, admins and anyone with the `REPORT_GEN` permission get everyone's. Do not filter by user in the browser.
+One page, used by everyone. **The server decides whose records are included**: super admins and anyone with the `REPORT_GEN` permission (staff and admins by default) get everyone's; citizens get only their own. Do not filter by user in the browser.
 
 - Citizens: menu item "My reports" at `/reports`, with the Applications and Payments reports only.
 - Admins: menu item "Reports" in the admin area, with every source below.

@@ -1,5 +1,11 @@
 package com.automation.core.global.service.ServiceImpl;
 
+import java.util.ArrayList;
+import org.springframework.http.HttpStatus;
+import com.automation.core.global.exception.ResourceNotFoundException;
+import com.automation.core.global.exception.DuplicateResourceException;
+import com.automation.core.global.exception.ApiException;
+import com.automation.core.global.dto.response.UserResponse;
 import com.automation.core.global.dto.request.PermissionRequest;
 import com.automation.core.global.dto.request.RolesRequest;
 import com.automation.core.global.dto.response.PermissionResponse;
@@ -11,6 +17,7 @@ import com.automation.core.global.repository.PermissionRepository;
 import com.automation.core.global.repository.RoleRepository;
 import com.automation.core.global.repository.UserRepository;
 import com.automation.core.global.service.UserService.AccessControlService;
+import com.automation.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
@@ -25,6 +32,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Service
 public class AccessControlServiceImpl implements AccessControlService {
+    /** Referred to by value in the code. */
+    private static final Set<String> BUILT_IN_ROLES = Set.of("SUPERADMIN", "SUPER_USER", "ADMIN", "STAFF", "USER");
+
     private final RoleRepository roleRepo;
     private final PermissionRepository permissionRepo;
     private final UserRepository userRepo;
@@ -32,38 +42,79 @@ public class AccessControlServiceImpl implements AccessControlService {
 
     @Override
     public RolesResponse createRole(RolesRequest request) {
+        String value = normaliseRoleValue(request);
+        if (roleRepo.findByValue(value).isPresent()) {
+            throw new DuplicateResourceException("A role with the value " + value + " already exists");
+        }
         Role role = new Role();
         role.setName(request.getName());
-        role.setValue(request.getValue());
+        role.setValue(value);
         role.setDescription(request.getDescription());
-        roleRepo.save(role);
-        List<Permission> permissions = permissionRepo.findAllById(request.getPermissionIds());
-        role.setPermissions(permissions);
-        return RolesResponse.builder().id(role.getId()).name(request.getName()).value(request.getValue()).description(request.getDescription()).build();
+        role.setPermissions(findPermissions(request.getPermissionIds()));
+        return toResponse(roleRepo.save(role));
     }
 
     @Override
     public PermissionResponse createPermission(PermissionRequest request) {
         Permission permission = new Permission();
         permission.setName(request.getName());
+        permission.setValue(request.getValue());
+        permission.setDescription(request.getDescription());
         permissionRepo.save(permission);
-        return PermissionResponse.builder().name(request.getName()).build();
+        return PermissionResponse.builder().id(permission.getId()).name(permission.getName())
+                .value(permission.getValue()).description(permission.getDescription()).build();
     }
 
     @Override
-    public Role assignPermissionToRole(Long roleId, Long permissionId) {
-        Role role = roleRepo.findById(roleId).orElseThrow();
-        Permission permission = permissionRepo.findById(permissionId).orElseThrow();
-        role.getPermissions().add(permission);
-        return roleRepo.save(role);
+    public RolesResponse assignPermissionToRole(Long roleId, Long permissionId) {
+        Role role = findRole(roleId);
+        Permission permission = permissionRepo.findById(permissionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Permission not found"));
+        if (role.getPermissions().stream().noneMatch(p -> p.getId().equals(permissionId))) {
+            role.getPermissions().add(permission);
+            roleRepo.save(role);
+        }
+        return toResponse(role);
     }
 
     @Override
-    public User assignRoleToUser(Long userId, Long roleId) {
-        User user = userRepo.findById(userId).orElseThrow();
-        Role role = roleRepo.findById(roleId).orElseThrow();
-        user.getRoles().add(role);
-        return userRepo.save(user);
+    public UserResponse assignRoleToUser(Long userId, Long roleId) {
+        User user = userRepo.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        Role role = findRole(roleId);
+        if (user.getRoles().stream().noneMatch(r -> r.getId().equals(roleId))) {
+            user.getRoles().add(role);
+            userRepo.save(user);
+        }
+        return toResponse(user);
+    }
+
+    @Override
+    public UserResponse removeRoleFromUser(Long userId, Long roleId) {
+        User user = userRepo.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        Role role = findRole(roleId);
+        if ("SUPERADMIN".equals(role.getValue()) && SecurityUtils.getCurrentUserEmail().equalsIgnoreCase(user.getEmail())) {
+            throw new ApiException(HttpStatus.CONFLICT, "You cannot remove your own super admin role");
+        }
+        if (user.getRoles().removeIf(held -> held.getId().equals(roleId))) {
+            if (user.getRoles().isEmpty()) {
+                user.getRoles().add(roleRepo.findFirstByValueOrderByIdAsc("USER")
+                        .orElseThrow(() -> new ResourceNotFoundException("Role not found")));
+            }
+            if (user.getRole() != null && user.getRole().getId().equals(roleId)) {
+                user.setRole(user.getRoles().get(0));
+            }
+            userRepo.save(user);
+        }
+        return toResponse(user);
+    }
+
+    private static UserResponse toResponse(User user) {
+        return UserResponse.builder().id(user.getId()).email(user.getEmail())
+                .firstName(user.getFirstName()).lastName(user.getLastName())
+                .roleName(user.getRoles().stream().map(Role::getName).collect(Collectors.joining(", ")))
+                .roles(user.getRoles().stream().map(Role::getValue).toList())
+                .permissions(user.permissionValues())
+                .build();
     }
 
     @Override
@@ -82,34 +133,55 @@ public class AccessControlServiceImpl implements AccessControlService {
 
     @Override
     public List<RolesResponse> getRoles() {
-        List<Role> roleResp = roleRepo.findAll();
-        return roleResp.stream().map(roles1 ->
-                RolesResponse.builder()
-                        .id(roles1.getId())
-                        .name(roles1.getName())
-                        .value(roles1.getValue())
-                        .description(roles1.getDescription())
-                        .build())
-                .collect(Collectors.toList());
+        return roleRepo.findAll().stream().map(this::toResponse).toList();
     }
 
     @Override
     public RolesResponse updateRole(Long id, RolesRequest request) {
-        Role role = roleRepo.findById(id)
-                .orElseThrow(() -> new RuntimeException("Role not found"));
+        Role role = findRole(id);
+        String value = normaliseRoleValue(request);
+        if (!value.equals(role.getValue())) {
+            if (BUILT_IN_ROLES.contains(role.getValue())) {
+                throw new ApiException(HttpStatus.CONFLICT, "The value of the " + role.getValue() + " role cannot be changed");
+            }
+            if (roleRepo.findByValue(value).filter(other -> !other.getId().equals(id)).isPresent()) {
+                throw new DuplicateResourceException("A role with the value " + value + " already exists");
+            }
+        }
         role.setName(request.getName());
-        role.setValue(request.getValue());
+        role.setValue(value);
         role.setDescription(request.getDescription());
+        if (request.getPermissionIds() != null) {
+            role.setPermissions(findPermissions(request.getPermissionIds()));
+        }
+        return toResponse(roleRepo.save(role));
+    }
 
-        List<Permission> permissions  = permissionRepo.findAllById(request.getPermissionIds());
-        role.setPermissions(permissions);
+    private Role findRole(Long id) {
+        return roleRepo.findById(id).orElseThrow(() -> new ResourceNotFoundException("Role not found"));
+    }
 
-        roleRepo.save(role);
-        return RolesResponse.builder().name(request.getName())
+    private List<Permission> findPermissions(List<Long> ids) {
+        return ids == null ? new ArrayList<>() : new ArrayList<>(permissionRepo.findAllById(ids));
+    }
+
+    /** Access checks compare "ROLE_" + value exactly, so "Admin" or "ROLE_ADMIN" would grant nothing. */
+    private static String normaliseRoleValue(RolesRequest request) {
+        if (request.getName() == null || request.getName().isBlank()
+                || request.getValue() == null || request.getValue().isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "A role needs a name and a value");
+        }
+        return request.getValue().trim().toUpperCase().replaceAll("[\\s-]+", "_").replaceFirst("^ROLE_", "");
+    }
+
+    private RolesResponse toResponse(Role role) {
+        return RolesResponse.builder()
                 .id(role.getId())
+                .name(role.getName())
                 .value(role.getValue())
                 .description(role.getDescription())
+                .permissionIds(role.getPermissions() == null ? List.of()
+                        : role.getPermissions().stream().map(Permission::getId).toList())
                 .build();
-
     }
 }

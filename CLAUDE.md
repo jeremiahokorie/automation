@@ -46,13 +46,17 @@ Throw `ApiException(HttpStatus, message)` for expected failures; `GlobalExceptio
 
 ### Security
 
-Stateless JWT. URL rules are in `WebSecurityConfig`, where the first match wins: the broad `permitAll()` list precedes the role rules, so later rules under prefixes such as `/api/business/**` have no effect. Check that list when adding endpoints. Method security (`@PreAuthorize`) is enabled; authorities are `ROLE_` + the role's value (e.g. `ROLE_SUPERADMIN`). Use `SecurityUtils` for the current user's email and admin checks. CORS origins are hardcoded in the same class.
+Stateless JWT. `WebSecurityConfig` lists the few public endpoints; everything else needs a signed-in user, so add to that list only what anonymous visitors need. What a user may do is decided by `@PreAuthorize` on the controllers, normally `hasAnyAuthority('ROLE_SUPERADMIN', '<PERMISSION>')`; `SecurityUtils` has constants for common cases. Check permissions, not role names, because super admins can edit what each role holds. Exceptions that stay `SUPERADMIN` only: final approval, creating admins, deleting users, and changing roles (`/auth/access/**`). Authorities are read from the database on every request, so role changes apply at once; the token's `roles` and `permissions` are only hints for the frontend, and `GET /auth/me` returns current ones.
+
+Users get permissions through their roles (`User.roles`); `User.role` and `User.permissions` do not grant anything. Self-registered users always get `USER`. `DefaultAccessInitializer` runs at startup: it creates missing built-in roles, gives defaults to built-in roles that have no permissions, and gives `USER` to accounts without a role. To add a permission, insert it in the `permission` table and add it to the defaults there; roles that already have permissions are not changed, except `SUPERADMIN`, which always gets all. `SecurityUtils.canViewAllApplications()` (`INSP_R`) decides whether lists return everyone's records or only the caller's.
+
+Accounts created by a super admin have `mustChangePassword` set: `CustomUserDetailsService` gives them no roles and `JwtAuthenticationFilter` refuses everything except changing the password. CORS origins are hardcoded in the same class.
 
 ### Reporting
 
 `ReportingDispatcher` maps `ReportSource` to `ReportProvider` beans. A provider only returns a `ReportTable` (columns and rows); `ReportRenderer` turns any table into PDF, Excel, CSV or JSON. To add a report, add an enum value and a `@Service` provider in `core/reporting/provider/impl`, backed by a paged query whose selected fields are in column order.
 
-`CentralReportingService` decides whose data is included: callers with `REPORT_GEN` or an admin role see everyone's, all others only their own. Providers must apply the `ownerId` they receive, or return true from `isStaffOnly()`. Land Certificate of Occupancy, ground rent and statutory reports are separate (`/api/report/lands`).
+`CentralReportingService` decides whose data is included: callers with `REPORT_GEN` and super admins see everyone's, all others only their own. Providers must apply the `ownerId` they receive, or return true from `isStaffOnly()`. Land Certificate of Occupancy, ground rent and statutory reports are separate (`/api/report/lands`).
 
 ### File storage
 
@@ -60,4 +64,4 @@ Two mechanisms exist: `FileStorageUtil` writes to the local `uploads/` directory
 
 ### Database
 
-Flyway (`src/main/resources/db/migration/`) and Hibernate `ddl-auto=update` are both active, so entity changes alter the schema even without a migration. Name migrations `V<n>__<description>.sql` with a **double** underscore; `V4_insert_user_staff_role.sql` has a single one, so Flyway does not recognise it as a migration. An empty database cannot be migrated from scratch: V3 seeds tables that only Hibernate creates, after Flyway has run.
+Flyway (`src/main/resources/db/migration/`) and Hibernate `ddl-auto=update` are both active, so entity changes alter the schema even without a migration. Name migrations `V<n>__<description>.sql` with a **double** underscore; `V4_insert_user_staff_role.sql` has a single one, so Flyway does not recognise it as a migration. `DefaultAccessInitializer` creates the roles it was meant to add. Role permissions are read from `roles_permissions` (Hibernate's join table), not the `role_permissions` table that V2 and V4 fill. An empty database cannot be migrated from scratch: V3 seeds tables that only Hibernate creates, after Flyway has run.

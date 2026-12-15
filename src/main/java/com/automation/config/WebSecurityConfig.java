@@ -83,68 +83,26 @@ public class WebSecurityConfig{
                 .csrf(AbstractHttpConfigurer::disable)
                 .authorizeHttpRequests(auth -> auth
                                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-                                .requestMatchers(HttpMethod.POST, "/auth/login").permitAll()
-                                .requestMatchers(HttpMethod.POST, "/api/auth/register").permitAll()
-                                // Called by Paystack; authenticated by request signature
-                                .requestMatchers(HttpMethod.POST, "/api/payment/webhook").permitAll()
-                                .requestMatchers(HttpMethod.POST, "/abia-id/apply").authenticated()
-                                .requestMatchers(HttpMethod.GET, "/abia-id/my-applications").authenticated()
-                                .requestMatchers(
-                                        "/api/auth/**",
-                                        "/v2/api-docs",
-                                        "/v3/api-docs",
-                                        "/v3/api-docs/**",
-                                        "/swagger-resources",
-                                        "/swagger-resources/**",
-                                        "/swagger-resources/configuration/ui",
-                                        "/configuration/ui",
-                                        "/configuration/security",
-                                        "/swagger-ui/**",
-                                        "/swagger-ui.html",
-                                        "/swagger-ui/index.html",
-                                        "/v3/api-docs/**",
-                                        "/swagger-ui/**",
-                                        "/api/auth/register",
+                                // Everything not listed here needs a signed-in user; what they may do is decided
+                                // by @PreAuthorize on the controllers
+                                .requestMatchers(HttpMethod.POST,
                                         "/auth/login",
-                                        "/api/business/**",
-                                        "/api/environment/**",
-                                        "/api/certificates/occupancy/**",
-                                        "/auth/access/**",
-                                        "/auth/**",
-                                        "/reports/**",
-                                        "api/reports/**",
-                                        "/inspection/**",
-                                        "/wards/**",
-                                        "/local-governments/**",
-                                        "/revenue/**",
-                                        "/api/tracking/**",
-                                        "/api/health/**",
-                                        "/api/education/**"
-                                        //  process-automation-db-do-user-19197166-0.g.db.ondigitalocean.com
+                                        "/auth/login-absin",
+                                        "/auth/register",
+                                        "/auth/refresh-token",
+                                        "/auth/generate-password-reset-token",
+                                        // Called by Paystack; authenticated by request signature
+                                        "/api/payment/webhook"
                                 ).permitAll()
-                                // User management
-//                        .requestMatchers(HttpMethod.GET, "/api/admin/access/roles").hasRole("SUPERADMIN")
-//                        .requestMatchers(HttpMethod.POST, "/api/admin/access/roles").hasRole("SUPERADMIN")
-                                //.requestMatchers(HttpMethod.GET, "/api/dashboard/summary").hasRole("SUPERADMIN")
-                                .requestMatchers(HttpMethod.GET, "/api/auth/users").hasAnyRole("SUPERADMIN","SUPER_USER")
-                                .requestMatchers(HttpMethod.PUT, "/api/users/**").hasRole("SUPERADMIN")
-
-                                // Environment registration api/environment/apply-permit
-                                // .requestMatchers(HttpMethod.POST, "/api/environment/apply").authenticated()
-                                // .requestMatchers(HttpMethod.GET, "/api/environment/apply").authenticated()
-                                // .requestMatchers(HttpMethod.PUT, "/api/environment/approve/**").hasAnyRole("SUPERADMIN", "ADMIN")
-
-                                // Business registration
-                                .requestMatchers(HttpMethod.POST, "/api/business/register").authenticated()
-                                .requestMatchers(HttpMethod.GET, "/api/business/businesses").authenticated()
-                                .requestMatchers(HttpMethod.PUT, "/api/business/approve/**").hasAnyRole("SUPERADMIN", "ADMIN", "USER","SUPER_USER")
-
-                                // Certificate of occupancy
-                                .requestMatchers(HttpMethod.POST, "/api/certificates/occupancy").authenticated()
-                                .requestMatchers(HttpMethod.PUT, "/api/certificates/occupancy/approve/**").hasAnyRole("SUPERADMIN", "ADMIN")
-
-                                // System configuration
-                                .requestMatchers("/api/system/**").hasRole("SUPERADMIN")
+                                // Reference data, some of it needed by the registration form
+                                .requestMatchers(HttpMethod.GET,
+                                        "/auth/mda",
+                                        "/auth/*/services",
+                                        "/local-governments/**",
+                                        "/wards/local-governments/**",
+                                        "/revenue/all"
+                                ).permitAll()
+                                .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
                                 // All other authenticated requests
                                 .anyRequest().authenticated()

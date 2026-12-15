@@ -11,6 +11,7 @@ import com.automation.core.lands.repository.StatutoryAllocationRepository;
 import com.automation.core.lands.service.service.ReportService;
 import com.automation.core.lands.service.service.StatutoryAllocationService;
 import com.automation.util.ReportUtil;
+import com.automation.util.SecurityUtils;
 import com.automation.util.enums.ReportType;
 import com.automation.util.enums.Status;
 import lombok.RequiredArgsConstructor;
@@ -50,6 +51,7 @@ public class StatutoryAllocationServiceImpl implements StatutoryAllocationServic
     public Map<String, String> uploadDocuments(String applicantName, Map<String, MultipartFile> documents) throws IOException {
         StatutoryAllocation allocation = new StatutoryAllocation();
         allocation.setApplicantName(applicantName);
+        allocation.setApplicantEmail(SecurityUtils.getCurrentUserEmail());
         allocation.setCreatedAt(LocalDateTime.now());
         allocation.setStatus(Status.PENDING);
 
@@ -86,7 +88,9 @@ public class StatutoryAllocationServiceImpl implements StatutoryAllocationServic
     }
 
     public List<StatutoryAllocationResponse> getAllAllocations() {
-        List<StatutoryAllocation> statutoryAllocations = statutoryAllocationRepository.findAll();
+        List<StatutoryAllocation> statutoryAllocations = SecurityUtils.canViewAllApplications()
+                ? statutoryAllocationRepository.findAll()
+                : statutoryAllocationRepository.findByApplicantEmail(SecurityUtils.getCurrentUserEmail());
         return statutoryAllocations.stream().map(statutoryAllocation -> StatutoryAllocationResponse.builder()
                         .id(statutoryAllocation.getId())
                         .createdAt(statutoryAllocation.getCreatedAt())

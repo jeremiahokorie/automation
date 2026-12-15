@@ -65,6 +65,7 @@ public class JwtUtil {
         claims.put("firstName", userDetails.getFirstName());
         claims.put("lastName", userDetails.getLastName());
         claims.put("phone", userDetails.getPhoneNumber());
+        claims.put("permissions", userDetails.permissionValues());
 
         if (userDetails.getWard() != null) {
             claims.put("wardId", userDetails.getWard().getId());
@@ -89,6 +90,7 @@ public class JwtUtil {
                 .signWith(secretKey, SignatureAlgorithm.HS256)
                 .compact();
     }
+
 
 
     public String extractUsername(String token) {

@@ -11,4 +11,5 @@ public interface RoleRepository extends JpaRepository<Role, Long> {
     Optional<Role> findByname(String name);
 
     Optional<Role> findByValue(String value);
+    Optional<Role> findFirstByValueOrderByIdAsc(String value);
 }

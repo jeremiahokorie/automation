@@ -37,6 +37,7 @@ public class LandApplicationController {
 
 
     @PostMapping(value = "/submit-customary", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'CUST_ALLOC_W')")
     @Operation(
             summary = "Submit customary land application with files",
             description = "Unified endpoint to submit customary application data and required documents in a single request.")
@@ -51,6 +52,7 @@ public class LandApplicationController {
 
 
     @PostMapping("/submit-customary-data")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'CUST_ALLOC_W')")
     @Operation(summary = "Create a new customary application endpoint.",
             description = " This endpoint will return the ID of the request after a successful creation, pass the ID when user is uploading the files from the /upload-customary-files endpoint, Creates a new customary request in the system with the provided information."
     )
@@ -60,6 +62,7 @@ public class LandApplicationController {
     }
 
     @PostMapping(value = "/upload-customary-files", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'CUST_ALLOC_W')")
     @Operation(
             summary = "Endpoint to Upload Customary files alone",
             description = "Returns Files uploaded successfully.Pass the formId returned from the submit-customary-data response as formId in this request" +
@@ -78,6 +81,7 @@ public class LandApplicationController {
     }
 
     @GetMapping("/all-customary-allocations")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'CUST_ALLOC_R')")
     @Operation(
             summary = "Get all created statutory application from the database",
             description = "This endpoint is for fetching all created statutory request from the database."

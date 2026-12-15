@@ -201,7 +201,7 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
     @Transactional(readOnly = true)
     public ApplicationTracking getApprovedApplication(String trackingReference, User user) {
         ApplicationTracking tracking = trackingRepository.findByTrackingReference(trackingReference)
-                .filter(t -> t.getUser().getId().equals(user.getId()) || SecurityUtils.isAdminOrSuperAdmin())
+                .filter(t -> t.getUser().getId().equals(user.getId()) || SecurityUtils.canViewAllApplications())
                 .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
         if (tracking.getCurrentStatus() != ApplicationStatus.APPROVED) {
             throw new ResourceNotFoundException("No permit has been issued for this application yet");

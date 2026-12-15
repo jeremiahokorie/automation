@@ -1,5 +1,6 @@
 package com.automation.core.lands.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.response.ApprovalResponse;
 import com.automation.core.global.dto.response.AppResponse;
@@ -32,6 +33,7 @@ public class CertificateOfOccupancyController {
     private CertificateOfOccupancyService certificateOfOccupancyService;
 
     @PostMapping("/upload")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'COO_W')")
     public ResponseEntity<Map<String, String>> uploadDocuments(@RequestParam String applicantName,String applicantEmail, @RequestParam Map<String, MultipartFile> documents) {
         try {
             Map<String, String> response = certificateOfOccupancyService.uploadDocuments(applicantName, documents);
@@ -45,6 +47,7 @@ public class CertificateOfOccupancyController {
     }
 
     @GetMapping("/all")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'COO_R')")
     public ResponseEntity<AppResponse<List<CertificateResponse>>> getAllAllocations() {
         List<CertificateResponse> applyCofO = certificateOfOccupancyService.getCofOs();
         return ResponseEntity.ok().body(AppResponse.<List<CertificateResponse>>builder()
@@ -54,6 +57,7 @@ public class CertificateOfOccupancyController {
 
 
     @PutMapping("/{id}/approve")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'COO_A')")
     public ResponseEntity<AppResponse<ApprovalResponse>> approvePermit(
             @PathVariable Long id,
             @Valid @RequestBody ApprovalRequest commentRequest) {
@@ -70,6 +74,7 @@ public class CertificateOfOccupancyController {
     }
 
     @PutMapping("/{id}/reject")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'COO_A')")
     public ResponseEntity<AppResponse<ApprovalResponse>> rejectBusiness(
             @PathVariable Long id,
             @RequestBody ApprovalRequest commentRequest) {
@@ -87,6 +92,7 @@ public class CertificateOfOccupancyController {
     }
 
     @GetMapping("/{id}/download")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'COO_R')")
     public ResponseEntity<byte[]> downloadCertificate(@PathVariable Long id) {
         byte[] pdf = certificateOfOccupancyService.downloadCertificate(id);
 

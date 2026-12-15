@@ -16,6 +16,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.io.ByteArrayOutputStream;
 import java.time.LocalDate;
+import java.util.Map;
 import java.util.Properties;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -61,6 +62,23 @@ class ApplicationSubmittedEmailTest {
 
         assertDoesNotThrow(() -> notificationService.NewApplicationNotificationEmail(event()));
         verify(mailSender).send(any(MimeMessage.class));
+    }
+
+    @Test
+    void newStaffReceiveTheirDefaultPasswordExactlyAsSet() throws Exception {
+        ReflectionTestUtils.setField(notificationService, "portalUrl", "https://portal.example.com");
+        notificationService.sendNewAdminUserNotificationEmail(new EmailNotificationEvent(this, "welcome-admin", Map.of(
+                "recipient", "staff@example.com", "name", "Ngozi Eze", "role", "Staff", "password", "a<b&c9xyz")));
+
+        ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(sent.capture());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        sent.getValue().writeTo(out);
+        String body = out.toString();
+        for (String expected : new String[]{
+                "Dear Ngozi Eze", "staff@example.com", "<strong>a&lt;b&amp;c9xyz</strong>", "https://portal.example.com"}) {
+            assertTrue(body.contains(expected), "missing from email: " + expected);
+        }
     }
 
     private EmailNotificationEvent event() {

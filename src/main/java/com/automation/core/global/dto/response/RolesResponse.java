@@ -1,5 +1,6 @@
 package com.automation.core.global.dto.response;
 
+import java.util.List;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -14,4 +15,5 @@ public class RolesResponse {
     private String name;
     private String value;
     private String description;
+    private List<Long> permissionIds;
 }

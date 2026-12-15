@@ -260,7 +260,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     @Override
     public List<StatutoryApplicationResponse> getAllStatutoryAllocations() {
         List<StatutoryAllocationApplication> response;
-        if (com.automation.util.SecurityUtils.isAdminOrSuperAdmin()) {
+        if (com.automation.util.SecurityUtils.canViewAllApplications()) {
             response = statutoryApplicationRepository.findAll();
         } else {
             String email = com.automation.util.SecurityUtils.getCurrentUserEmail();
@@ -327,7 +327,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     @Override
     public List<CustomaryAllocationResponse> getAllCustomaryAllocations() {
         List<CustomaryAllocationApplication> customaryAllocationApplications;
-        if (SecurityUtils.isAdminOrSuperAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             customaryAllocationApplications = customaryAllocationRepository.findAll();
         } else {
             User currentUser = getCurrentUser();
@@ -405,6 +405,10 @@ public class LandApplicationServiceImpl implements LandApplicationService {
                             ) throws IOException {
         CustomaryAllocationApplication entity = customaryAllocationRepository.findById(id)
                 .orElseThrow(() -> new NoSuchElementException("Form id not found"));
+        if (!SecurityUtils.canViewAllApplications() && (entity.getCreatedBy() == null
+                || !SecurityUtils.getCurrentUserEmail().equalsIgnoreCase(entity.getCreatedBy().getEmail()))) {
+            throw new org.springframework.security.access.AccessDeniedException("You can only add files to your own application");
+        }
 
         if (passportPhoto != null && !passportPhoto.isEmpty()) {
             String path = storageService.store(passportPhoto, id, "passportPhoto");

@@ -1,6 +1,7 @@
 package com.automation.config;
 
 
+import com.automation.util.SecurityUtils;
 import java.util.stream.Stream;
 import java.util.Objects;
 import com.automation.core.global.model.Role;
@@ -41,6 +42,9 @@ public class CustomUserDetailsService implements UserDetailsService {
     }
 
     private Collection<? extends GrantedAuthority> getAuthorities(User user) {
+        if (user.hasDefaultPassword()) {
+            return List.of(new SimpleGrantedAuthority(SecurityUtils.PASSWORD_CHANGE_REQUIRED));
+        }
         // ROLE_<value> and permission values are what hasRole/hasAuthority checks expect;
         // the display name is kept for roles that were created without a value
         return user.getRoles().stream()

@@ -55,12 +55,15 @@ public class DashboardServiceImpl implements DashboardService {
         response.setApprovedStatutory((int) statutoryAllocationRepository.countByStatus(Status.APPROVED));
         response.setPendingGroundRent((int) groundRentRepository.countByStatus(Status.PENDING));
         response.setApprovedGroundRent((int) groundRentRepository.countByStatus(Status.APPROVED));
+        response.setRejectedStatutory((int) statutoryAllocationRepository.countByStatus(Status.REJECTED));
+        response.setRejectedGroundRent((int) groundRentRepository.countByStatus(Status.REJECTED));
         response.setPendingBusinessRegistration((int) businessRepository.countByStatus(Status.PENDING));
         response.setTotalApprovedHealthFacilities((int) healthRepository.countByStatus(Status.APPROVED));
         response.setTotalRejectedBusiness((int) businessRepository.countByStatus(Status.REJECTED));
         response.setTotalRejectedEnvironmental((int) environmentRepository.countByStatus(Status.REJECTED));
         response.setTotalApprovedBusiness((int) businessRepository.countByStatus(Status.APPROVED));
         response.setApprovedEnvironmental((int) environmentRepository.countByStatus(Status.APPROVED));
+        response.setPendingEnvironmental((int) environmentRepository.countByStatus(Status.PENDING));
         response.setTotalRegisteredApplications(Math.toIntExact(total));
 
         EducationSummaryResponse eduSummary = educationService.getEducationSummary();
@@ -69,12 +72,16 @@ public class DashboardServiceImpl implements DashboardService {
         response.setPendingSchools((int) schoolRepository.countByStatus(Status.PENDING));
         response.setApprovedSchools((int) eduSummary.getApproved());
         response.setRejectedSchools((int) eduSummary.getRejected());
+        // Older names for the same counts, kept so existing clients don't read 0.
+        response.setTotalApprovedSchools(response.getApprovedSchools());
+        response.setTotalRejectedSchools(response.getRejectedSchools());
 
         HealthSummaryResponse healthSummary = healthService.getHealthSummary();
         response.setTotalRegisteredHealthFacilities((int) healthSummary.getTotalRegistered());
         response.setPendingHealthFacilities((int) healthSummary.getPending());
         response.setApprovedHealthFacilities((int) healthSummary.getApproved());
         response.setRejectedHealthFacilities((int) healthSummary.getRejected());
+        response.setTotalRejectedHealthFacilities(response.getRejectedHealthFacilities());
 
         return response;
     }

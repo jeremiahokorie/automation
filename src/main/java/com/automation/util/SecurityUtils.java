@@ -24,36 +24,41 @@ public class SecurityUtils {
         return (authentication != null) ? authentication.getName() : null;
     }
 
+    // Access is decided by permissions, so changing a role's permissions takes effect on the next request.
+    // ROLE_SUPERADMIN is always allowed, so a super admin cannot be locked out.
+
     /** For {@code @PreAuthorize} on endpoints that process applications. */
-    public static final String IS_OFFICER = "hasAnyAuthority('INSP_W', 'INSP_A', 'ROLE_SUPERADMIN', 'ROLE_SUPER_USER', 'ROLE_ADMIN', 'ROLE_STAFF', 'ROLE_OFFICER')";
+    public static final String IS_OFFICER = "hasAnyAuthority('ROLE_SUPERADMIN', 'INSP_W', 'INSP_A')";
+
+    /** For {@code @PreAuthorize} on lists of everyone's applications. */
+    public static final String CAN_VIEW_ALL_APPLICATIONS = "hasAnyAuthority('ROLE_SUPERADMIN', 'INSP_R')";
+
+    /** For {@code @PreAuthorize} on ministries, wards, fees and other portal settings. */
+    public static final String CAN_CONFIGURE = "hasAnyAuthority('ROLE_SUPERADMIN', 'SYS_CFG')";
+
+    /** The only authority held by someone still using a default password; JwtAuthenticationFilter acts on it. */
+    public static final String PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
 
     /** For {@code @PreAuthorize} on reports that cover every applicant. */
-    public static final String CAN_VIEW_ALL_REPORTS = "hasAnyAuthority('REPORT_GEN', 'ROLE_SUPERADMIN', 'ROLE_SUPER_USER', 'ROLE_ADMIN')";
+    public static final String CAN_VIEW_ALL_REPORTS = "hasAnyAuthority('ROLE_SUPERADMIN', 'REPORT_GEN')";
 
     public static boolean canViewAllReports() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(Set.of("REPORT_GEN", "ROLE_SUPERADMIN", "ROLE_SUPER_USER", "ROLE_ADMIN")::contains);
+        return hasAny("ROLE_SUPERADMIN", "REPORT_GEN");
     }
 
     public static boolean isSuperAdmin() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        return authentication != null && authentication.getAuthorities().stream()
-                .anyMatch(authority -> "ROLE_SUPERADMIN".equals(authority.getAuthority()));
+        return hasAny("ROLE_SUPERADMIN");
     }
 
-    /**
-     * Checks if the currently authenticated user has administrative privileges.
-     * @return true if the user has ROLE_ADMIN or ROLE_SUPERADMIN.
-     */
-    public static boolean isAdminOrSuperAdmin() {
+    /** Officers and admins see everyone's applications; citizens only their own. */
+    public static boolean canViewAllApplications() {
+        return hasAny("ROLE_SUPERADMIN", "INSP_R");
+    }
+
+    private static boolean hasAny(String... authorities) {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null) {
-            return false;
-        }
-        return authentication.getAuthorities().stream()
+        return authentication != null && authentication.getAuthorities().stream()
                 .map(GrantedAuthority::getAuthority)
-                .anyMatch(auth -> "ROLE_ADMIN".equals(auth) || "ROLE_SUPERADMIN".equals(auth));
+                .anyMatch(Set.of(authorities)::contains);
     }
 }

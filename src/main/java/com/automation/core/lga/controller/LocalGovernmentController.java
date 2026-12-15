@@ -1,5 +1,7 @@
 package com.automation.core.lga.controller;
 
+import com.automation.util.SecurityUtils;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.automation.core.global.dto.response.AppResponse;
 import com.automation.core.lga.dto.LocalGovernmentRequest;
 import com.automation.core.lga.dto.LocalGovernmentResponse;
@@ -49,6 +51,7 @@ public class LocalGovernmentController {
     }
 
     @PostMapping
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
     public ResponseEntity<AppResponse<LocalGovernmentResponse>> create(
             @Valid @RequestBody LocalGovernmentRequest request) {
         LocalGovernment created = lgaService.create(request);
@@ -62,6 +65,7 @@ public class LocalGovernmentController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
     public ResponseEntity<AppResponse<LocalGovernmentResponse>> update(
             @PathVariable String id, @Valid @RequestBody LocalGovernmentRequest request) {
         LocalGovernment updated = lgaService.update(id, request);
@@ -76,6 +80,7 @@ public class LocalGovernmentController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
     public ResponseEntity<AppResponse<Void>> delete(@PathVariable String id) {
         lgaService.delete(id);
         AppResponse<Void> appResponse = AppResponse.<Void>builder()

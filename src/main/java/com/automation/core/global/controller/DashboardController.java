@@ -21,7 +21,9 @@ import org.springframework.web.bind.annotation.*;
     public class DashboardController {
     private final DashboardService dashboardService;
 
+    /** State-wide counts, so only for staff with dashboard access. */
     @GetMapping("/summary")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'DASH_ACCESS')")
     public ResponseEntity<DashboardResponse> getDashboardSummary() {
         DashboardResponse summary = dashboardService.getDashboardSummary();
         return ResponseEntity.ok(summary);

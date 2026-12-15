@@ -1,6 +1,8 @@
 package com.automation.config;
 
 
+import com.automation.util.SecurityUtils;
+import java.util.Set;
 import com.automation.util.jwt.JwtUtil;
 import io.jsonwebtoken.ExpiredJwtException;
 import jakarta.servlet.FilterChain;
@@ -28,6 +30,8 @@ import java.util.stream.Collectors;
 @Slf4j
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    private static final Set<String> ALLOWED_WITH_DEFAULT_PASSWORD = Set.of("/auth/users/change-password", "/auth/login");
 
     @Autowired
     private UserDetailsService userDetailsService;
@@ -66,6 +70,13 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = this.userDetailsService.loadUserByUsername(username);
                 if (jwtUtil.validateToken(jwt.trim(), userDetails)) {
+                    if (mustChangePassword(userDetails) && !ALLOWED_WITH_DEFAULT_PASSWORD.contains(request.getServletPath())) {
+                        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        response.setContentType("application/json");
+                        response.getWriter().write("{\"status\":403,\"code\":\"" + SecurityUtils.PASSWORD_CHANGE_REQUIRED
+                                + "\",\"message\":\"Change your default password to continue\"}");
+                        return;
+                    }
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             userDetails, null, userDetails.getAuthorities()
                     );
@@ -87,6 +98,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         chain.doFilter(request, response);
+    }
+
+    private static boolean mustChangePassword(UserDetails userDetails) {
+        return userDetails.getAuthorities().stream()
+                .anyMatch(authority -> SecurityUtils.PASSWORD_CHANGE_REQUIRED.equals(authority.getAuthority()));
     }
 
 

@@ -75,4 +75,23 @@ public interface ActivityReportRepository extends JpaRepository<ActivityReport, 
             GROUP BY ar.ward.id, ar.ward.name
             """)
     List<Object[]> countNeedsAttentionPerWard(@Param("status") ActivityStatus status);
+
+    long countByWardIdAndDateGreaterThanEqual(String wardId, LocalDate date);
+
+    @Query("""
+            SELECT ar.ward.id, ar.ward.name, COUNT(ar)
+            FROM ActivityReport ar
+            WHERE ar.ward.id = :wardId
+            GROUP BY ar.ward.id, ar.ward.name
+            """)
+    List<Object[]> countReportsPerWardForWard(@Param("wardId") String wardId);
+
+    @Query("""
+            SELECT ar.ward.id, ar.ward.name, COUNT(ar)
+            FROM ActivityReport ar
+            WHERE ar.status = :status AND ar.ward.id = :wardId
+            GROUP BY ar.ward.id, ar.ward.name
+            """)
+    List<Object[]> countNeedsAttentionPerWardForWard(@Param("status") ActivityStatus status,
+                                                     @Param("wardId") String wardId);
 }

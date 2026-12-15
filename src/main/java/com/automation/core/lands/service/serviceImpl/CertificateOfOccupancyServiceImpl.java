@@ -18,6 +18,7 @@ import com.automation.util.enums.ReportType;
 import com.automation.util.enums.Status;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -62,7 +63,7 @@ public class CertificateOfOccupancyServiceImpl implements CertificateOfOccupancy
         allocation.setApplicantName(applicantName);
         allocation.setCreatedAt(LocalDateTime.now());
         allocation.setStatus(Status.PENDING);
-//        allocation.setApplicantEmail(applicantEmail);
+        allocation.setApplicantEmail(SecurityUtils.getCurrentUserEmail());
 
         Map<String, String> response = new HashMap<>();
 
@@ -104,7 +105,7 @@ public class CertificateOfOccupancyServiceImpl implements CertificateOfOccupancy
 
      public List<CertificateResponse> getCofOs() {
         List<CertificateOfOccupancy> certificate;
-        if (SecurityUtils.isAdminOrSuperAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             certificate = repository.findAll();
         } else {
             String email = SecurityUtils.getCurrentUserEmail();
@@ -184,6 +185,10 @@ public class CertificateOfOccupancyServiceImpl implements CertificateOfOccupancy
     public byte[] downloadCertificate(Long id) {
         CertificateOfOccupancy permit = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Certificate not found"));
+        if (!SecurityUtils.canViewAllApplications()
+                && !SecurityUtils.getCurrentUserEmail().equalsIgnoreCase(permit.getApplicantEmail())) {
+            throw new AccessDeniedException("You can only download your own certificate");
+        }
 
         if (permit.getCertificateUrl() == null) {
             throw new RuntimeException("Certificate has not been issued yet");

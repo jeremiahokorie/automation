@@ -16,6 +16,8 @@ import com.automation.core.wardactivity.enums.ActivityStatus;
 import com.automation.core.wardactivity.model.ActivityReport;
 import com.automation.core.wardactivity.repository.ActivityReportRepository;
 import jakarta.persistence.EntityNotFoundException;
+import org.hibernate.ObjectNotFoundException;
+import org.hibernate.proxy.HibernateProxy;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.access.AccessDeniedException;
@@ -27,12 +29,20 @@ import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class WardActivityServiceImpl implements WardActivityService {
 
-    private static final Set<String> REPRESENTATIVE_ROLES = Set.of("REPRESENTATIVE", "SUPERADMIN", "ADMIN", "WARD_LEADER");
-    private static final Set<String> WARD_LEADER_ROLES = Set.of("WARD_LEADER");
+    private static final String DELETED_USER = "Deleted user";
+
+    /** See and manage the activity of every ward. */
+    private static final Set<String> ALL_WARDS_ROLES = Set.of("SUPERADMIN", "ADMIN");
+    /** See and manage only the activity of the ward their account is linked to. */
+    private static final Set<String> OWN_WARD_ROLES = Set.of("REPRESENTATIVE", "WARD_LEADER");
+
+    /** How much ward activity a user may reach. A user holding roles of both kinds gets the wider scope. */
+    enum WardScope { ALL_WARDS, OWN_WARD, NONE }
 
     private final ActivityReportRepository activityReportRepository;
     private final UserRepository userRepository;
@@ -52,7 +62,8 @@ public class WardActivityServiceImpl implements WardActivityService {
     @Override
     public WardSimpleResponse createWard(CreateWardRequest request, String actorEmail) {
         User actor = getUser(actorEmail);
-        if (!isRepresentative(actor)) {
+        // Unchanged by the split: every ward-activity role may create wards
+        if (scopeOf(actor) == WardScope.NONE) {
             throw new AccessDeniedException("Only representative can create wards");
         }
 
@@ -82,10 +93,11 @@ public class WardActivityServiceImpl implements WardActivityService {
     @Override
     public ActivityReportResponse createReport(CreateActivityReportRequest request, String actorEmail) {
         User actor = getUser(actorEmail);
-        if (!isRepresentative(actor)) {
+        if (scopeOf(actor) == WardScope.NONE) {
             throw new AccessDeniedException("Only ward leaders can create reports");
         }
 
+        // Reports always belong to the creator's own ward, whatever their scope
         Ward ward = resolveUserWard(actor);
         ActivityReport report = new ActivityReport();
         report.setWard(ward);
@@ -102,13 +114,15 @@ public class WardActivityServiceImpl implements WardActivityService {
     @Override
     public Page<ActivityReportResponse> getReports(String actorEmail, String wardId, ActivityStatus status, ActivityCategory category, LocalDate from, LocalDate to, Pageable pageable) {
         User actor = getUser(actorEmail);
+        WardScope scope = requireScope(actor, "You do not have access to ward activity reports");
 
-        if (isRepresentative(actor)) {
+        if (scope == WardScope.ALL_WARDS) {
             return activityReportRepository
                     .searchAll(wardId, status, category, from, to, pageable)
                     .map(this::toResponse);
         }
 
+        // The requested wardId is ignored: own-ward users only ever see their ward
         Ward ward = resolveUserWard(actor);
         return activityReportRepository
                 .searchByWard(ward.getId(), status, category, from, to, pageable)
@@ -118,9 +132,10 @@ public class WardActivityServiceImpl implements WardActivityService {
     @Override
     public ActivityReportResponse getReportById(Long id, String actorEmail) {
         User actor = getUser(actorEmail);
+        WardScope scope = requireScope(actor, "You do not have access to ward activity reports");
         ActivityReport report = getReport(id);
 
-        if (isRepresentative(actor)) {
+        if (scope == WardScope.ALL_WARDS) {
             return toResponse(report);
         }
 
@@ -134,9 +149,10 @@ public class WardActivityServiceImpl implements WardActivityService {
     @Override
     public ActivityReportResponse updateReport(Long id, UpdateActivityReportRequest request, String actorEmail) {
         User actor = getUser(actorEmail);
+        WardScope scope = requireScope(actor, "You do not have access to ward activity reports");
         ActivityReport report = getReport(id);
 
-        if (isRepresentative(actor)) {
+        if (scope == WardScope.ALL_WARDS) {
             if (request.getStatus() == null) {
                 throw new AccessDeniedException("Representative can only update status");
             }
@@ -161,15 +177,22 @@ public class WardActivityServiceImpl implements WardActivityService {
     @Override
     public Map<String, Object> getDashboardSummary(String actorEmail) {
         User actor = getUser(actorEmail);
-        if (!isRepresentative(actor)) {
-            throw new AccessDeniedException("Only representative can view dashboard summary");
-        }
+        WardScope scope = requireScope(actor, "Only representative can view dashboard summary");
 
         LocalDate now = LocalDate.now();
         LocalDate startOfWeek = now.with(WeekFields.of(Locale.getDefault()).dayOfWeek(), 1);
         LocalDate startOfMonth = now.withDayOfMonth(1);
 
         Map<String, Object> summary = new HashMap<>();
+        if (scope == WardScope.OWN_WARD) {
+            String wardId = resolveUserWard(actor).getId();
+            summary.put("totalThisWeek", activityReportRepository.countByWardIdAndDateGreaterThanEqual(wardId, startOfWeek));
+            summary.put("totalThisMonth", activityReportRepository.countByWardIdAndDateGreaterThanEqual(wardId, startOfMonth));
+            summary.put("reportsPerWard", activityReportRepository.countReportsPerWardForWard(wardId));
+            summary.put("needsAttentionPerWard",
+                    activityReportRepository.countNeedsAttentionPerWardForWard(ActivityStatus.NEEDS_ATTENTION, wardId));
+            return summary;
+        }
         summary.put("totalThisWeek", activityReportRepository.countByDateGreaterThanEqual(startOfWeek));
         summary.put("totalThisMonth", activityReportRepository.countByDateGreaterThanEqual(startOfMonth));
         summary.put("reportsPerWard", activityReportRepository.countReportsPerWard());
@@ -187,31 +210,35 @@ public class WardActivityServiceImpl implements WardActivityService {
                 .orElseThrow(() -> new ResourceNotFoundException("Authenticated user not found"));
     }
 
-    private boolean isRepresentative(User user) {
-        return user.getRoles() != null && user.getRoles().stream().map(Role::getValue).anyMatch(REPRESENTATIVE_ROLES::contains);
+    WardScope scopeOf(User user) {
+        Set<String> roles = user.getRoles() == null ? Set.of()
+                : user.getRoles().stream().map(Role::getValue).collect(Collectors.toSet());
+        if (roles.stream().anyMatch(ALL_WARDS_ROLES::contains)) {
+            return WardScope.ALL_WARDS;
+        }
+        if (roles.stream().anyMatch(OWN_WARD_ROLES::contains)) {
+            return WardScope.OWN_WARD;
+        }
+        return WardScope.NONE;
     }
 
-    private boolean isWardLeader(User user) {
-        return user.getRoles() != null && user.getRoles().stream().map(Role::getValue).anyMatch(WARD_LEADER_ROLES::contains);
+    private WardScope requireScope(User user, String refusal) {
+        WardScope scope = scopeOf(user);
+        if (scope == WardScope.NONE) {
+            throw new AccessDeniedException(refusal);
+        }
+        return scope;
     }
 
+    /**
+     * The ward set on the account by a super admin. The address is deliberately not used: users can edit
+     * their own address, so it would let them choose which ward's activity they see.
+     */
     private Ward resolveUserWard(User user) {
-        if (user.getWard() != null) {
-            return user.getWard();
+        if (user.getWard() == null) {
+            throw new AccessDeniedException("Your account is not linked to a ward. Ask a super admin to set your ward");
         }
-        String wardRef = user.getAddress();
-        if (wardRef == null || wardRef.isBlank()) {
-            throw new AccessDeniedException("Ward leader account is not linked to a ward");
-        }
-
-        return wardRepository.findById(wardRef).orElseGet(() ->
-                wardRepository.findAll().stream()
-                        .filter(w -> w.getName() != null && w.getName().equalsIgnoreCase(wardRef))
-                        .findFirst()
-                        .orElseThrow(() -> new ResourceNotFoundException(
-                                "Linked ward not found. Set user.ward or user.address to ward id or exact ward name."
-                        ))
-        );
+        return user.getWard();
     }
 
     private WardSimpleResponse toWardSimple(Ward ward) {
@@ -222,13 +249,32 @@ public class WardActivityServiceImpl implements WardActivityService {
         return response;
     }
 
+    /**
+     * Reports can outlive the account that submitted them (for example a user deleted directly in the
+     * database), and loading that missing user would fail the whole list.
+     */
+    private static void setSubmitter(ActivityReportResponse response, User submitter) {
+        if (submitter == null) {
+            response.setSubmittedByName(DELETED_USER);
+            return;
+        }
+        try {
+            response.setSubmittedByUserId(submitter.getId());
+            response.setSubmittedByName(submitter.getFirstName() + " " + submitter.getLastName());
+        } catch (EntityNotFoundException | ObjectNotFoundException e) {
+            if (submitter instanceof HibernateProxy proxy) {
+                response.setSubmittedByUserId((Long) proxy.getHibernateLazyInitializer().getIdentifier());
+            }
+            response.setSubmittedByName(DELETED_USER);
+        }
+    }
+
     private ActivityReportResponse toResponse(ActivityReport report) {
         ActivityReportResponse response = new ActivityReportResponse();
         response.setId(report.getId());
         response.setWardId(report.getWard().getId());
         response.setWardName(report.getWard().getName());
-        response.setSubmittedByUserId(report.getSubmittedBy().getId());
-        response.setSubmittedByName(report.getSubmittedBy().getFirstName() + " " + report.getSubmittedBy().getLastName());
+        setSubmitter(response, report.getSubmittedBy());
         response.setDate(report.getDate());
         response.setCategory(report.getCategory());
         response.setTitle(report.getTitle());

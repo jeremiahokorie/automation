@@ -36,7 +36,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -125,7 +125,7 @@ public class EnvironmentServiceImpl implements EnvironmentService {
     @Override
     public List<EnvironmentResponse> getAll() {
         List<EnvironmentApplication> appyPermit;
-        if (isAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             appyPermit = environmentRepository.findAllByOrderByCreatedAtDesc();
         } else {
             appyPermit = environmentRepository.findByCreatedByOrderByCreatedAtDesc(getCurrentUser());
@@ -211,7 +211,7 @@ public class EnvironmentServiceImpl implements EnvironmentService {
     public EnvironmentSummaryResponse getEnvironmentSummary() {
         EnvironmentSummaryResponse environment = new EnvironmentSummaryResponse();
         User user = getCurrentUser();
-        boolean isAdminUser = isAdmin();
+        boolean isAdminUser = SecurityUtils.canViewAllApplications();
 
         if (isAdminUser) {
             environment.setTotalApproved((int) environmentRepository.countByStatus(Status.APPROVED));
@@ -236,7 +236,7 @@ public class EnvironmentServiceImpl implements EnvironmentService {
                 : Sort.by(sortBy).descending();
         PageRequest pageRequest = PageRequest.of(page, size, sort);
         Page<EnvironmentApplication> permitsPage;
-        if (isAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             permitsPage = environmentRepository.findAll(pageRequest);
         } else {
             permitsPage = environmentRepository.findByCreatedBy(getCurrentUser(), pageRequest);
@@ -268,7 +268,7 @@ public class EnvironmentServiceImpl implements EnvironmentService {
     @Override
     public Page<EnvironmentResponse> getPaginatedPermits(int offset, int pageSize) {
         PageRequest pageRequest = PageRequest.of(offset > 0 ? offset - 1 : 0, pageSize, Sort.by(Sort.Direction.DESC, "id"));
-        if (isAdminOrSuperAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             return environmentRepository.findAll(pageRequest).map(this::toResponse);
         }
         return environmentRepository.findByCreatedBy(getCurrentUser(), pageRequest)
@@ -307,23 +307,14 @@ public class EnvironmentServiceImpl implements EnvironmentService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
     }
 
-    private boolean isAdmin() {
-        User user = getCurrentUser();
-        if (user.getRoles() == null) return false;
-        return user.getRoles().stream()
-                .anyMatch(role -> "ADMIN".equalsIgnoreCase(role.getValue()) || "SUPERADMIN".equalsIgnoreCase(role.getValue()));
-    }
-
-    private boolean isAdminOrSuperAdmin() {
-        return SecurityContextHolder.getContext().getAuthentication().getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority)
-                .anyMatch(authority -> authority.equals("ROLE_ADMIN") || authority.equals("ROLE_SUPERADMIN"));
-    }
-
     @Override
     public String getPermitUrl(Long id) {
         EnvironmentApplication permit = environmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Permit not found for the given ID"));
+        User owner = permit.getCreatedBy();
+        if (!SecurityUtils.canViewAllApplications() && (owner == null || !owner.getId().equals(getCurrentUser().getId()))) {
+            throw new AccessDeniedException("You can only download your own permits");
+        }
 
         if (permit.getStatus() != Status.APPROVED) {
             throw new ResourceNotFoundException("Permit is not available because the application status is " + permit.getStatus());

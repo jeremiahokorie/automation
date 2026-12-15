@@ -8,6 +8,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
@@ -38,6 +39,13 @@ public class GlobalExceptionHandler {
     public ResponseEntity<AppResponse<Void>> handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(AppResponse.error(HttpStatus.FORBIDDEN.value(), ex.getMessage()));
+    }
+
+    /** An unknown URL: a 404, not "Something went wrong". */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<AppResponse<Void>> handleUnknownPath(NoResourceFoundException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(AppResponse.error(HttpStatus.NOT_FOUND.value(), "No endpoint " + ex.getHttpMethod() + " /" + ex.getResourcePath()));
     }
 
     @ExceptionHandler(Exception.class)

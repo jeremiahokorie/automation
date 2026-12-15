@@ -124,7 +124,7 @@ public class HealthServiceImpl implements HealthService {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (SecurityUtils.isAdminOrSuperAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             if (status != null) {
                 return facilityRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
             }
@@ -143,7 +143,7 @@ public class HealthServiceImpl implements HealthService {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (SecurityUtils.isAdminOrSuperAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             if (status != null) {
                 return researchRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
             }
@@ -160,7 +160,7 @@ public class HealthServiceImpl implements HealthService {
     @Override
     public HealthSummaryResponse getHealthSummary() {
         User currentUser = getCurrentUser();
-        boolean isAdmin = SecurityUtils.isAdminOrSuperAdmin();
+        boolean isAdmin = SecurityUtils.canViewAllApplications();
 
         long totalFacilities = isAdmin ? facilityRepository.count() : facilityRepository.countByCreatedBy(currentUser);
         long totalResearch = isAdmin ? researchRepository.count() : researchRepository.countByCreatedBy(currentUser);

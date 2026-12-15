@@ -46,7 +46,7 @@ public class InspectionController {
         return new ResponseEntity<>(appResponse, HttpStatus.OK);
     }
 
-    @PreAuthorize(SecurityUtils.IS_OFFICER)
+    @PreAuthorize(SecurityUtils.CAN_VIEW_ALL_APPLICATIONS)
     @GetMapping("/pending-inspection")
     @ApiOperation(value = "get all pending inspection requests",
             notes = "This endpoint returns all pending inspection requests")
@@ -57,7 +57,7 @@ public class InspectionController {
                        .status(HttpStatus.OK.value()).data(responses).error("").build());
     }
 
-    @PreAuthorize(SecurityUtils.IS_OFFICER)
+    @PreAuthorize(SecurityUtils.CAN_VIEW_ALL_APPLICATIONS)
     @GetMapping("/paginated/inspection")
     @ApiOperation(value = "get all inspection requests with pagination",
             notes = "This endpoint returns all inspection requests with pagination")
@@ -75,7 +75,7 @@ public class InspectionController {
         return ResponseEntity.ok(response);
     }
 
-    @PreAuthorize(SecurityUtils.IS_OFFICER)
+    @PreAuthorize(SecurityUtils.CAN_VIEW_ALL_APPLICATIONS)
     @GetMapping("/paginated/inspection/{offset}/{pageSize}")
     @ApiOperation(value = "get all inspection requests with pagination",
             notes = "This endpoint returns all inspection requests with pagination")

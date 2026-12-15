@@ -1,5 +1,7 @@
 package com.automation.core.lga.controller;
 
+import com.automation.util.SecurityUtils;
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.automation.core.global.dto.response.AppResponse;
 import com.automation.core.lga.dto.WardRequest;
 import com.automation.core.lga.dto.WardResponse;
@@ -37,6 +39,7 @@ public class WardController {
     }
 
     @PostMapping("/local-governments/{lgaId}/wards")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
     public ResponseEntity<AppResponse<WardResponse>> create(
             @PathVariable String lgaId, @Valid @RequestBody WardRequest request) {
         Ward ward = wardService.create(lgaId, request);
@@ -50,6 +53,7 @@ public class WardController {
     }
 
     @PutMapping("/wards/{wardId}")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
     public ResponseEntity<AppResponse<WardResponse>> update(
             @PathVariable String wardId, @Valid @RequestBody WardRequest request) {
         Ward updated = wardService.update(wardId, request);
@@ -64,6 +68,7 @@ public class WardController {
     }
 
     @DeleteMapping("/wards/{wardId}")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
     public ResponseEntity<AppResponse<Void>> delete(@PathVariable String wardId) {
         wardService.delete(wardId);
         AppResponse <Void> response = AppResponse.<Void>builder()

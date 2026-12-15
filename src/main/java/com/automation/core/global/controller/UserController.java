@@ -59,8 +59,9 @@ public class UserController {
             return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @PostMapping("/register/admin")
-    public ResponseEntity<AppResponse<AdminUserResponse>> createAdminUser(@RequestBody UserAdminRequest request) {
+    public ResponseEntity<AppResponse<AdminUserResponse>> createAdminUser(@Valid @RequestBody UserAdminRequest request) {
         AdminUserResponse adminResponse = userService.createAdminUser(request);
         AppResponse<AdminUserResponse> response = AppResponse.<AdminUserResponse>builder()
                 .message(AppConstant.ApiResponseMessage.CREATED)
@@ -68,6 +69,7 @@ public class UserController {
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'USER_R')")
     @GetMapping("/users")
     public ResponseEntity<AppResponse<List<UserResponse>>> getUsers() {
         List<UserResponse> users = userService.getUsers();
@@ -76,6 +78,7 @@ public class UserController {
                 .status(HttpStatus.OK.value()).data(users).build());
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'USER_R')")
     @GetMapping("/paginated/users")
     public ResponseEntity<AppResponse<Page<UserResponse>>> getUsers(
             @RequestParam(defaultValue = "0") int page,
@@ -91,6 +94,7 @@ public class UserController {
         return ResponseEntity.ok(response);
     }
 
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'USER_R')")
     @GetMapping("/paginated/users/{offset}/{pageSize}")
     public ResponseEntity<AppResponse<Page<UserResponse>>> getPaginatedUsers(
             @PathVariable int offset,
@@ -116,7 +120,7 @@ public class UserController {
 //        return ResponseEntity.ok(response);
 //    }
 
-    @PreAuthorize("hasAnyRole('SUPERADMIN', 'ADMIN')")
+    @PreAuthorize("hasRole('SUPERADMIN')")
     @DeleteMapping("/admin/{id}/user")
     public ResponseEntity<AppResponse<UserResponse>> deleteUserById(@PathVariable Long id) {
         UserResponse userResponse = userService.deleteById(id);
@@ -126,6 +130,15 @@ public class UserController {
         );
     }
 
+    /** The signed-in user with their current roles and permissions, which may have changed since the token was issued. */
+    @PreAuthorize("isAuthenticated()")
+    @GetMapping("/me")
+    public ResponseEntity<AppResponse<UserResponse>> getCurrentUser(Principal principal) {
+        return ResponseEntity.ok(AppResponse.of(HttpStatus.OK.value(), userService.getProfile(principal.getName())));
+    }
+
+    /** Users can edit their own profile; only a super admin can edit someone else's. */
+    @PreAuthorize("isAuthenticated()")
     @PutMapping("/users/{userId}")
     public ResponseEntity<AppResponse<UserResponse>> updateUser(@PathVariable Long userId,@Valid @RequestBody UserRequest request) {
         UserResponse userResponse = userService.updateUser(userId, request);
@@ -137,7 +150,7 @@ public class UserController {
     @PostMapping("/users/change-password")
     @PreAuthorize("isAuthenticated()")
     public ResponseEntity<Void> changePassword(
-            @RequestBody ChangePasswordRequest request,
+            @Valid @RequestBody ChangePasswordRequest request,
             Principal principal) {
         userService.changePassword(principal.getName(), request);
         return ResponseEntity.ok().build();

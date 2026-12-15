@@ -32,6 +32,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -143,7 +144,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     @Override
     public List<BusinessRegistrationResponse> getRegisteredBusiness() {
         List<BusinessRegistration> businessRegistrations;
-        if (com.automation.util.SecurityUtils.isAdminOrSuperAdmin()) {
+        if (com.automation.util.SecurityUtils.canViewAllApplications()) {
             businessRegistrations = businessRepository.findAll();
         } else {
             businessRegistrations = businessRepository.findByCreatedByOrderByCreatedAtDesc(getCurrentUser());
@@ -271,7 +272,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
 
         PageRequest pageRequest = PageRequest.of(page, size, sort);
 
-        if (com.automation.util.SecurityUtils.isAdminOrSuperAdmin()) {
+        if (com.automation.util.SecurityUtils.canViewAllApplications()) {
             return businessRepository.findAll(pageRequest).map(this::toResponse);
         }
 
@@ -282,7 +283,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     @Override
     public Page<BusinessRegistrationResponse> getPaginatedBusinesses(int offset, int pageSize) {
         PageRequest pageRequest = PageRequest.of(offset > 0 ? offset - 1 : 0, pageSize, Sort.by(Sort.Direction.DESC, "id"));
-        if (com.automation.util.SecurityUtils.isAdminOrSuperAdmin()) {
+        if (com.automation.util.SecurityUtils.canViewAllApplications()) {
             return businessRepository.findAll(pageRequest).map(this::toResponse);
         }
 
@@ -307,10 +308,6 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
                 .build();
     }
 
-    private boolean isAdminOrSuperAdmin() {
-        return com.automation.util.SecurityUtils.isAdminOrSuperAdmin();
-    }
-
     private User getCurrentUser() {
         String email = SecurityContextHolder.getContext()
                 .getAuthentication().getName();
@@ -323,6 +320,10 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         BusinessRegistration registration = businessRepository.findBybusinessNumber(businessNumber);
         if (registration == null || registration.getPermitUrl() == null) {
             throw new ResourceNotFoundException("Permit not found for the given business number");
+        }
+        User owner = registration.getCreatedBy();
+        if (!SecurityUtils.canViewAllApplications() && (owner == null || !owner.getId().equals(getCurrentUser().getId()))) {
+            throw new AccessDeniedException("You can only download your own permits");
         }
         return registration.getPermitUrl();
     }

@@ -13,5 +13,7 @@ public interface StatutoryAllocationRepository extends JpaRepository<StatutoryAl
 
     List<StatutoryAllocation> findByCreatedAtBetween(LocalDateTime localDateTime, LocalDateTime localDateTime1);
 
+    List<StatutoryAllocation> findByApplicantEmail(String applicantEmail);
+
     long countByStatus(Status status);
 }

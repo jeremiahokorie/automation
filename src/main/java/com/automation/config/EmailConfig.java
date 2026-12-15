@@ -29,7 +29,11 @@ public class EmailConfig {
         props.put("mail.smtp.ssl.enable", "true");
         props.put("mail.smtp.auth", "true");
         props.put("mail.smtp.starttls.enable", "true");
-        props.put("mail.debug", "true");
+        // Emails are sent while the user waits, so do not hang on a slow mail server
+        props.put("mail.smtp.connectiontimeout", "10000");
+        props.put("mail.smtp.timeout", "10000");
+        props.put("mail.smtp.writetimeout", "10000");
+        // mail.debug must stay off: it logs whole messages, including default passwords
         return javaMailSender;
     }
 

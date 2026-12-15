@@ -60,9 +60,14 @@ public class AuthController {
     public ResponseEntity<AppResponse<AuthResponse>> loginAbsin(@RequestBody AbsinAuthRequest request) {
         try {
             User user = userService.findByAbsin(request.getAbsin());
+            // An ABSIN is not secret, so it must never open a staff or admin account
+            if (user.getRoles().stream().anyMatch(role -> !"USER".equals(role.getValue()))) {
+                return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                        .body(AppResponse.error(HttpStatus.UNAUTHORIZED.value(), "Sign in with your email and password"));
+            }
             String token = jwtUtil.generateToken(user);
             return ResponseEntity.ok()
-                    .body(AppResponse.of(HttpStatus.OK.value(), new AuthResponse(token)));
+                    .body(AppResponse.of(HttpStatus.OK.value(), new AuthResponse(token, user.hasDefaultPassword())));
         } catch (ResourceNotFoundException e) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                     .body(AppResponse.error(HttpStatus.UNAUTHORIZED.value(), "User not found with provided ABSIN"));
@@ -82,7 +87,7 @@ public class AuthController {
         User userDetails = userService.loadUserByUsername(request.getEmail());
         String token = jwtUtil.generateToken(userDetails);
         return ResponseEntity.ok()
-                .body(AppResponse.of(HttpStatus.OK.value(),new AuthResponse(token)));
+                .body(AppResponse.of(HttpStatus.OK.value(),new AuthResponse(token, userDetails.hasDefaultPassword())));
     } catch (UsernameNotFoundException e) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .body(AppResponse.error(HttpStatus.UNAUTHORIZED.value(), "Invalid email address"));

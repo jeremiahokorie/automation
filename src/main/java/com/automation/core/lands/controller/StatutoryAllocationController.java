@@ -1,5 +1,6 @@
 package com.automation.core.lands.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.response.ApprovalResponse;
 import com.automation.core.commerce.dto.response.BusinessRegistrationResponse;
@@ -32,6 +33,7 @@ public class StatutoryAllocationController {
 
 
     @PostMapping("/upload")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'STAT_ALLOC_W')")
     public ResponseEntity<Map<String, String>> uploadDocuments(@RequestParam String applicantName, @RequestParam Map<String, MultipartFile> documents) {
         try {
             Map<String, String> response = statutoryAllocationService.uploadDocuments(applicantName, documents);
@@ -45,6 +47,7 @@ public class StatutoryAllocationController {
     }
 
     @GetMapping("/all")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'STAT_ALLOC_R')")
     public ResponseEntity<AppResponse<List<StatutoryAllocationResponse>>> getAllAllocations() {
         List<StatutoryAllocationResponse> allocations = statutoryAllocationService.getAllAllocations();
         return ResponseEntity.ok().body(AppResponse.<List<StatutoryAllocationResponse>>builder()
@@ -53,6 +56,7 @@ public class StatutoryAllocationController {
     }
 
     @PutMapping("/{id}/approve")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'STAT_ALLOC_A')")
     public ResponseEntity<AppResponse<ApprovalResponse>> approvePermit(
             @PathVariable Long id,
             @Valid @RequestBody ApprovalRequest commentRequest) {
@@ -67,6 +71,7 @@ public class StatutoryAllocationController {
     }
 
     @PutMapping("/{id}/reject")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'STAT_ALLOC_A')")
     public ResponseEntity<AppResponse<ApprovalResponse>> rejectBusiness(
             @PathVariable Long id,
             @RequestBody ApprovalRequest commentRequest) {

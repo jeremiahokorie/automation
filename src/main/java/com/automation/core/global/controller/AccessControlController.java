@@ -8,8 +8,7 @@ import com.automation.core.global.dto.response.PermissionResponse;
 import com.automation.core.global.dto.response.RolesResponse;
 import com.automation.core.global.dto.response.UserResponse;
 import com.automation.core.global.model.Permission;
-import com.automation.core.global.model.Role;
-import com.automation.core.global.model.User;
+import com.automation.core.global.dto.response.UserResponse;
 import com.automation.core.global.service.UserService.AccessControlService;
 import com.automation.util.constant.AppConstant;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +24,7 @@ import java.util.List;
 @Slf4j
 @RequestMapping("/auth/access")
 @RequiredArgsConstructor
+@PreAuthorize("hasRole('SUPERADMIN')")
 public class AccessControlController {
     private final AccessControlService accessControlService;
 
@@ -54,16 +54,23 @@ public class AccessControlController {
     }
 
     @PostMapping("/roles/{roleId}/permissions/{permissionId}")
-    public Role assignPermissionToRole(@PathVariable Long roleId, @PathVariable Long permissionId) {
+    public RolesResponse assignPermissionToRole(@PathVariable Long roleId, @PathVariable Long permissionId) {
         return accessControlService.assignPermissionToRole(roleId, permissionId);
     }
 
     @PostMapping("/users/{userId}/roles/{roleId}")
-    public User assignRoleToUser(@PathVariable Long userId, @PathVariable Long roleId) {
+    public UserResponse assignRoleToUser(@PathVariable Long userId, @PathVariable Long roleId) {
         return accessControlService.assignRoleToUser(userId, roleId);
     }
 
+    /** Removes a role; someone left without any role becomes an ordinary user. */
+    @DeleteMapping("/users/{userId}/roles/{roleId}")
+    public ResponseEntity<AppResponse<UserResponse>> removeRoleFromUser(@PathVariable Long userId, @PathVariable Long roleId) {
+        return ResponseEntity.ok(AppResponse.of(HttpStatus.OK.value(), accessControlService.removeRoleFromUser(userId, roleId)));
+    }
+
     @GetMapping("/permissions")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ROLE_R')")
     public ResponseEntity<AppResponse<List<PermissionResponse>>>Permissions(){
         List<PermissionResponse> permission = accessControlService.getPermissions();
         return ResponseEntity.ok().body(AppResponse.<List<PermissionResponse>>builder()
@@ -72,6 +79,7 @@ public class AccessControlController {
     }
 
     @GetMapping("/roles")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'ROLE_R')")
     public ResponseEntity<AppResponse<List<RolesResponse>>>Roles(){
         List<RolesResponse> roless = accessControlService.getRoles();
         return ResponseEntity.ok().body(AppResponse.<List<RolesResponse>>builder()

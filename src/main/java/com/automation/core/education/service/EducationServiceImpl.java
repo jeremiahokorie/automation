@@ -114,7 +114,7 @@ public class EducationServiceImpl implements EducationService {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (SecurityUtils.isAdminOrSuperAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             if (status != null) {
                 return schoolRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
             }
@@ -133,7 +133,7 @@ public class EducationServiceImpl implements EducationService {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name()) ? Sort.by(sortBy).ascending() : Sort.by(sortBy).descending();
         Pageable pageable = PageRequest.of(page, size, sort);
 
-        if (SecurityUtils.isAdminOrSuperAdmin()) {
+        if (SecurityUtils.canViewAllApplications()) {
             if (status != null) {
                 return lessonCentreRepository.findAllByStatus(status, pageable).map(this::mapToResponse);
             }
@@ -150,7 +150,7 @@ public class EducationServiceImpl implements EducationService {
     @Override
     public EducationSummaryResponse getEducationSummary() {
         User currentUser = getCurrentUser();
-        boolean isAdmin = SecurityUtils.isAdminOrSuperAdmin();
+        boolean isAdmin = SecurityUtils.canViewAllApplications();
 
         long totalSchools = isAdmin ? schoolRepository.count() : schoolRepository.countByCreatedBy(currentUser);
         long totalCentres = isAdmin ? lessonCentreRepository.count() : lessonCentreRepository.countByCreatedBy(currentUser);

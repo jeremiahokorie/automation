@@ -18,6 +18,8 @@ public class DashboardResponse {
     private int totalApprovedBusiness;
     private int totalApprovedHealthFacilities;
     private int totalApprovedSchools;
+    private int totalRejectedSchools;
+    private int totalRejectedHealthFacilities;
     private int totalMdas;
     private int pendingCofO;
     private int pendingStatutory;
@@ -37,4 +39,6 @@ public class DashboardResponse {
     private int approvedEnvironmental;
     private int pendingEnvironmental;
     private int totalRegisteredApplications;
+    private int rejectedStatutory;
+    private int rejectedGroundRent;
 }

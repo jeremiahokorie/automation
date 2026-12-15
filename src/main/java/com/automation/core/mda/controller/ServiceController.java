@@ -1,5 +1,6 @@
 package com.automation.core.mda.controller;
 
+import org.springframework.security.access.prepost.PreAuthorize;
 import com.automation.core.global.dto.response.AppResponse;
 import com.automation.core.mda.dto.request.ServiceRequest;
 import com.automation.core.mda.dto.response.ServiceResponse;
@@ -20,6 +21,7 @@ public class ServiceController {
     private final mdaService service;
 
     @PostMapping("/create")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'SVC_W')")
     public ResponseEntity<AppResponse<ServiceResponse>> createService(@RequestBody ServiceRequest serviceRequest) {
         ServiceResponse serviceResponse = service.createService(serviceRequest);
         AppResponse<ServiceResponse> appResponse = AppResponse.<ServiceResponse>builder()

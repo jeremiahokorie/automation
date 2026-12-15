@@ -42,6 +42,7 @@ public class BusinessRegistrationController {
 
 
     @PostMapping("/register")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'BUS_REG_W')")
     @ApiOperation(value = "register a new business ",
             notes = "This endpoint registers a business")
     public ResponseEntity<AppResponse<BusinessRegistrationResponse>> registerBusiness(@RequestBody BusinessRegistrationRequest businessRegistrationRequest) {
@@ -53,6 +54,7 @@ public class BusinessRegistrationController {
     }
 
     @GetMapping("/businesses")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'BUS_REG_R')")
     @ApiOperation(value = "get all registered business ",
             notes = "This endpoint returns all registered business")
     public ResponseEntity<AppResponse<List<BusinessRegistrationResponse>>> getBusinessRegistration() {
@@ -65,6 +67,7 @@ public class BusinessRegistrationController {
 
 
     @GetMapping("/paginated/businesses")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'BUS_REG_R')")
     @ApiOperation(value = "get all registered business with pagination",
             notes = "This endpoint returns all registered business with pagination")
     public ResponseEntity<AppResponse<Page<BusinessRegistrationResponse>>> getUsers(
@@ -82,6 +85,7 @@ public class BusinessRegistrationController {
     }
 
     @GetMapping("/paginated/businesses/{offset}/{pageSize}")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'BUS_REG_R')")
     public ResponseEntity<AppResponse<Page<BusinessRegistrationResponse>>> getPaginatedBusinesses(
             @PathVariable int offset,
             @PathVariable int pageSize) {
@@ -97,6 +101,7 @@ public class BusinessRegistrationController {
 
 
     @PutMapping("/{businessNumber}/verify")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'BUS_REG_R')")
 
     @ApiOperation(value = "verify a business",
             notes = "This endpoint verifies a business by its business number")
@@ -109,6 +114,7 @@ public class BusinessRegistrationController {
     }
 
     @PostMapping("/renewals")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'BUS_REG_W')")
     @ApiOperation(value = "renew a business",
             notes = "This endpoint renews a business")
     public ResponseEntity<AppResponse<BusinessRenewalResponse>>renewal(@RequestBody BusinessRenewalRequest businessRenewalRequest) {
@@ -138,7 +144,7 @@ public class BusinessRegistrationController {
     }
 
     @PutMapping("/{businessNumber}/reject")
-    @PreAuthorize(SecurityUtils.IS_OFFICER)
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'BUS_REG_A')")
     @ApiOperation(value = "reject a business",
             notes = "This endpoint rejects a business by its business number")
     public ResponseEntity<AppResponse<ApprovalandRejectResponse>> rejectBusiness(
@@ -159,6 +165,7 @@ public class BusinessRegistrationController {
 
 
     @PostMapping("/businessType")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
     @ApiOperation(value = "create a new business type",
             notes = "This endpoint creates a new business type")
     public ResponseEntity<AppResponse<BusinessTypeResponse>> createBusinessTypes(@RequestBody BusinessTypeRequest businessTypeRequest) {
@@ -196,6 +203,7 @@ public class BusinessRegistrationController {
     }
 
     @GetMapping("/{businessNumber}/permit")
+    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'BUS_REG_R')")
     @ApiOperation(value = "download business permit",
             notes = "This endpoint allows downloading the approved business premises permit")
     public ResponseEntity<Resource> downloadPermit(@PathVariable String businessNumber) {

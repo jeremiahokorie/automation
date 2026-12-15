@@ -32,6 +32,9 @@ public class NotificationService {
     @Value("${spring.mail.sender}")
     String emailFrom;
 
+    @Value("${portal.url}")
+    String portalUrl;
+
 
     @Async
     @EventListener(condition = "#event.type eq 'request'")
@@ -93,14 +96,12 @@ public class NotificationService {
         Map<String, String> mailInfo = event.getMessage();
         MailModel model = new MailModel();
         model.setFrom(emailFrom);
-        model.setSubject("Welcome to Hi'Bees");
+        model.setSubject("Your Abia State MDA Portal account");
         model.setUseTemplate(true);
-        model.setTemplateName("welcomePage.ftl");
+        model.setTemplateName("adminAccountCreated.ftl");
         model.setTo(new String[]{mailInfo.get("recipient")});
-        Map<String, String> mailMap = new HashMap<>();
-        mailMap.put("name", StringUtils.capitalize(mailInfo.get("name")));
-        mailMap.put("username", StringUtils.capitalize(mailInfo.get("username")));
-        mailMap.put("cypher", StringUtils.capitalize(mailInfo.get("cypher")));
+        Map<String, String> mailMap = new HashMap<>(mailInfo);
+        mailMap.put("portalUrl", portalUrl);
 
         model.setMessageMap(mailMap);
         emailService.sendEmail(model);

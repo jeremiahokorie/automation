@@ -7,4 +7,6 @@ import lombok.Data;
 @AllArgsConstructor
 public class AuthResponse {
     private String token;
+    /** If true, every request except changing the password is refused. */
+    private boolean mustChangePassword;
 }

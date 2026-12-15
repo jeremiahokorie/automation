@@ -28,6 +28,8 @@ public class PermissionServiceImpl implements PermissionService {
 
         Permission permissionEntity = new Permission();
         permissionEntity.setName(permission.getName());
+        permissionEntity.setValue(permission.getValue());
+        permissionEntity.setDescription(permission.getDescription());
         permissionRepository.save(permissionEntity);
 
         return PermissionResponse.builder()
