@@ -24,4 +24,10 @@ public class HealthFacilityRegistrationRequest {
 
     @NotBlank(message = "Owner name is required")
     private String ownerName;
+
+    /** Required: from GET /local-governments. */
+    private String localGovernmentId;
+
+    /** Required: from GET /wards/local-governments/{localGovernmentId}/wards. */
+    private String wardId;
 }

@@ -10,6 +10,9 @@ import com.automation.core.health.dto.response.HealthRegistrationResponse;
 import com.automation.core.health.dto.response.HealthSummaryResponse;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
+import com.automation.core.lga.model.LocalGovernment;
+import com.automation.core.lga.model.Ward;
+import com.automation.core.lga.service.LocationResolver;
 import com.automation.core.global.repository.UserRepository;
 import com.automation.core.health.model.HealthFacility;
 import com.automation.core.health.model.ResearchEthicalApproval;
@@ -38,10 +41,13 @@ public class HealthServiceImpl implements HealthService {
     private final UserRepository userRepository;
     private final InspectionRepository inspectionRepository;
     private final ApplicationWorkflowService workflowService;
+    private final LocationResolver locationResolver;
 
     @Override
     @Transactional
     public HealthRegistrationResponse registerFacility(HealthFacilityRegistrationRequest request) {
+        // Checked first: a wrong choice is the applicant's to fix, not "a system error" from the catch below
+        LocationResolver.Location location = locationResolver.require(request.getLocalGovernmentId(), request.getWardId(), "the facility");
         try {
             HealthFacility facility = HealthFacility.builder()
                     .facilityName(request.getFacilityName())
@@ -50,6 +56,8 @@ public class HealthServiceImpl implements HealthService {
                     .phone(request.getPhone())
                     .email(request.getEmail())
                     .ownerName(request.getOwnerName())
+                    .localGovernment(location.localGovernment())
+                    .ward(location.ward())
                     .createdBy(getCurrentUser())
                     .status(Status.PENDING)
                     .build();
@@ -83,11 +91,15 @@ public class HealthServiceImpl implements HealthService {
 //            throw new RuntimeException("User authentication is required for registration");
 //        }
 
+        // Optional: a study can cover more than one area
+        LocationResolver.Location location = locationResolver.optional(request.getLocalGovernmentId(), request.getWardId(), "the research site");
         try {
             ResearchEthicalApproval research = ResearchEthicalApproval.builder()
                     .projectTitle(request.getProjectTitle())
                     .principalInvestigator(request.getPrincipalInvestigator())
                     .institution(request.getInstitution())
+                    .localGovernment(location.localGovernment())
+                    .ward(location.ward())
                     .createdBy(getCurrentUser())
                     .status(Status.PENDING)
                     .build();
@@ -194,6 +206,7 @@ public class HealthServiceImpl implements HealthService {
         response.setStatus(facility.getStatus().name());
         response.setPermitUrl(facility.getPermitUrl());
         response.setCreatedAt(facility.getCreatedAt());
+        setLocation(response, facility.getLocalGovernment(), facility.getWard());
         return response;
     }
 
@@ -206,7 +219,15 @@ public class HealthServiceImpl implements HealthService {
         response.setStatus(research.getStatus().name());
         response.setPermitUrl(research.getPermitUrl());
         response.setCreatedAt(research.getCreatedAt());
+        setLocation(response, research.getLocalGovernment(), research.getWard());
         return response;
+    }
+
+    private static void setLocation(HealthRegistrationResponse response, LocalGovernment lga, Ward ward) {
+        response.setLocalGovernmentId(lga == null ? null : lga.getId());
+        response.setLocalGovernmentName(lga == null ? null : lga.getName());
+        response.setWardId(ward == null ? null : ward.getId());
+        response.setWardName(ward == null ? null : ward.getName());
     }
 
     private User getCurrentUser() {

@@ -1,5 +1,6 @@
 package com.automation.core.lands.service.serviceImpl;
 
+import com.automation.util.SecurityUtils;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.response.ApprovalResponse;
 import com.automation.core.global.exception.ResourceNotFoundException;
@@ -99,6 +100,7 @@ public class GroundRentServiceImpl implements GroundRentService, ReportService {
 
     @Override
     public ApprovalResponse approveGroundRent(Long id, ApprovalRequest commentRequest) {
+        SecurityUtils.requireSuperAdmin(SecurityUtils.FINAL_APPROVAL_DENIED);
         GroundRent permit = groundRentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Resource Not Found"));
 

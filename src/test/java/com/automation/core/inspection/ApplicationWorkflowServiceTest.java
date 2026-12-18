@@ -6,7 +6,13 @@ import com.automation.core.global.model.User;
 import com.automation.core.inspection.model.Inspection;
 import com.automation.core.inspection.repository.InspectionRepository;
 import com.automation.core.inspection.service.ApplicationWorkflowService;
+import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
 import com.automation.core.payment.enums.PaymentStatus;
+import com.automation.core.permit.enums.PermitAction;
+import com.automation.core.permit.enums.PermitStatus;
+import com.automation.core.permit.service.PermitRegistryService;
+import com.automation.util.PermitUtil;
+import org.springframework.core.io.ByteArrayResource;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.model.ApplicationTracking;
 import com.automation.core.tracking.model.ApplicationTrackingHistory;
@@ -48,6 +54,10 @@ class ApplicationWorkflowServiceTest {
     private ApplicationTrackingService trackingService;
     @Mock
     private FileStorageUtil fileStorageUtil;
+    @Mock
+    private PermitRegistryService permitRegistry;
+    @Mock
+    private ApplicationNotificationService notificationService;
     @InjectMocks
     private ApplicationWorkflowService workflow;
 
@@ -69,9 +79,13 @@ class ApplicationWorkflowServiceTest {
 
     @Test
     void onlySuperAdminCanApprove() {
-        loginAs("ROLE_STAFF");
-        assertThrows(AccessDeniedException.class,
-                () -> workflow.changeStatus(inspection(PaymentStatus.PAID, Status.REVIEWED), Status.APPROVED, "o", "c"));
+        for (String officer : new String[]{"ROLE_STAFF", "INSP_A", "INSP_W", "ROLE_ADMIN"}) {
+            loginAs(officer);
+            AccessDeniedException e = assertThrows(AccessDeniedException.class,
+                    () -> workflow.changeStatus(inspection(PaymentStatus.PAID, Status.REVIEWED), Status.APPROVED, "o", "c"));
+            assertEquals("Only a super admin can give final approval", e.getMessage());
+        }
+        verifyNoInteractions(inspectionRepository);
     }
 
     @Test
@@ -112,6 +126,83 @@ class ApplicationWorkflowServiceTest {
 
         String text = PdfTextExtractor.getTextFromPage(new PdfReader(pdf), 1);
         assertTrue(text.contains("TRK-1") && text.contains("04 March 2025"), text);
+    }
+
+    @Test
+    void finalApprovalIssuesAnActivePermitAndEmailsTheOwner() {
+        loginAs("ROLE_SUPERADMIN");
+        User owner = new User();
+        owner.setEmail("owner@x.ng");
+        ApplicationTracking tracking = ApplicationTracking.builder().id(5L).trackingReference("TRK-9").user(owner)
+                .serviceId("SCHOOL_REG").applicationId(9L).build();
+        Inspection inspection = inspection(PaymentStatus.PAID, Status.REVIEWED);
+        inspection.setTrackingReference("TRK-9");
+        inspection.setApplicantName("Unity Academy");
+        inspection.setSchoolRegistration(new SchoolRegistration());
+        when(trackingRepository.findByTrackingReference("TRK-9")).thenReturn(Optional.of(tracking));
+
+        workflow.changeStatus(inspection, Status.APPROVED, "sa@x.ng", "Licence issued");
+
+        verify(permitRegistry).recordIssued(tracking);
+        verify(notificationService).sendPermitEmail("owner@x.ng", "Unity Academy", "School Registration", "TRK-9",
+                PermitAction.ISSUED, null);
+    }
+
+    @Test
+    void otherStatusChangesSendNoPermitEmail() {
+        loginAs("INSP_W");
+        Inspection inspection = inspection(PaymentStatus.PAID, Status.PENDING);
+        inspection.setTrackingReference("TRK-9");
+        when(trackingRepository.findByTrackingReference("TRK-9")).thenReturn(Optional.of(
+                ApplicationTracking.builder().trackingReference("TRK-9").serviceId("SCHOOL_REG").build()));
+
+        workflow.changeStatus(inspection, Status.REVIEWED, "o", "ok");
+
+        verifyNoInteractions(permitRegistry, notificationService);
+    }
+
+    @Test
+    void applicantCannotDownloadASuspendedOrRevokedPermit() {
+        loginAs("ROLE_USER");
+        User owner = new User();
+        for (PermitStatus status : new PermitStatus[]{PermitStatus.SUSPENDED, PermitStatus.REVOKED}) {
+            ApplicationTracking tracking = ApplicationTracking.builder().id(5L).trackingReference("TRK-1")
+                    .serviceId("SCHOOL_REG").permitStatus(status).build();
+            when(trackingService.getApprovedApplication("TRK-1", owner)).thenReturn(tracking);
+
+            AccessDeniedException e = assertThrows(AccessDeniedException.class, () -> workflow.getPermit("TRK-1", owner));
+            assertEquals("This permit has been " + status.name().toLowerCase(), e.getMessage());
+        }
+        verifyNoInteractions(fileStorageUtil);
+    }
+
+    @Test
+    void staffStillGetASuspendedPermitMarkedAsSuch() throws Exception {
+        byte[] original = PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "SCHOOL REGISTRATION LICENCE",
+                new java.util.LinkedHashMap<>(java.util.Map.of("Reference:", "TRK-1")), java.time.LocalDate.of(2026, 1, 10));
+        User staff = new User();
+        for (String authority : new String[]{"ROLE_SUPERADMIN", "INSP_R"}) {
+            loginAs(authority);
+            ApplicationTracking tracking = ApplicationTracking.builder().id(5L).trackingReference("TRK-1")
+                    .serviceId("SCHOOL_REG").permitUrl("/uploads/p.pdf").permitStatus(PermitStatus.SUSPENDED).build();
+            when(trackingService.getApprovedApplication("TRK-1", staff)).thenReturn(tracking);
+            when(fileStorageUtil.find("/uploads/p.pdf")).thenReturn(Optional.of(new ByteArrayResource(original)));
+
+            String text = PdfTextExtractor.getTextFromPage(new PdfReader(workflow.getPermit("TRK-1", staff).getContentAsByteArray()), 1);
+            assertTrue(text.contains("SUSPENDED") && text.contains("TRK-1"), text);
+        }
+    }
+
+    @Test
+    void activePermitIsServedUnchanged() throws Exception {
+        loginAs("ROLE_USER");
+        User owner = new User();
+        ByteArrayResource stored = new ByteArrayResource(new byte[]{1, 2, 3});
+        when(trackingService.getApprovedApplication("TRK-1", owner)).thenReturn(ApplicationTracking.builder()
+                .trackingReference("TRK-1").permitUrl("/uploads/p.pdf").permitStatus(PermitStatus.ACTIVE).build());
+        when(fileStorageUtil.find("/uploads/p.pdf")).thenReturn(Optional.of(stored));
+
+        assertSame(stored, workflow.getPermit("TRK-1", owner));
     }
 
     private static Inspection inspection(PaymentStatus payment, Status status) {

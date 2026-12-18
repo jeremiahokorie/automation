@@ -2,6 +2,8 @@ package com.automation.core.global.exception;
 import org.springframework.security.access.AccessDeniedException;
 import com.automation.core.global.dto.response.AppResponse;
 import org.springframework.boot.context.config.ConfigDataResourceNotFoundException;
+import org.springframework.dao.DataIntegrityViolationException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -15,6 +17,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
@@ -57,6 +60,14 @@ public class GlobalExceptionHandler {
         body.put("message", ex.getMessage());
         body.put("path", request.getDescription(false).replace("uri=", ""));
         return new ResponseEntity<>(body, HttpStatus.INTERNAL_SERVER_ERROR);
+    }
+
+    /** A database constraint refused the change: a 409 with a plain message, never the SQL. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<AppResponse<Void>> handleConstraintViolation(DataIntegrityViolationException ex) {
+        log.warn("Database constraint refused a change: {}", ex.getMostSpecificCause().getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(AppResponse.error(HttpStatus.CONFLICT.value(), "This change conflicts with existing data. Refresh and try again."));
     }
 
     @ExceptionHandler(DuplicateResourceException.class)

@@ -10,6 +10,10 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 @NoArgsConstructor
 public class BusinessTypeResponse {
+    private Long id;
     private String name;
     private String description;
+    private boolean active;
+    /** How many registered businesses use this category. */
+    private long businessCount;
 }

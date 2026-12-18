@@ -24,6 +24,11 @@ public class BusinessRegistrationRequest {
     private String comment;
     private String businessNumber;
     private Boolean isPayed;
-//    private Long businessTypeId;
+    /** Required for a new registration: from GET /local-governments. */
+    private String localGovernmentId;
+    /** Required: from GET /wards/local-governments/{lgaId}/wards, and must be in that LGA. */
+    private String wardId;
+    /** Required: an active category from GET /business/categories. */
+    private Long businessTypeId;
 
 }

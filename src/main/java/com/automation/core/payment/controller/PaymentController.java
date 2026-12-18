@@ -2,6 +2,7 @@ package com.automation.core.payment.controller;
 
 import com.automation.core.global.dto.response.AppResponse;
 import com.automation.core.payment.client.PaystackClient;
+import com.automation.core.payment.dto.request.InitializePaymentRequest;
 import com.automation.core.payment.dto.response.FeeResponse;
 import com.automation.core.payment.dto.response.PaymentResponse;
 import com.automation.core.payment.service.FeeService;
@@ -38,9 +39,21 @@ public class PaymentController {
 
     @PostMapping("/applications/{trackingReference}/initialize")
     @Operation(summary = "Start or resume payment for an application",
-            description = "Redirect the applicant to authorizationUrl. If status is SUCCESS, an earlier attempt was already paid.")
-    public ResponseEntity<AppResponse<PaymentResponse>> initialize(@PathVariable String trackingReference) {
-        return ResponseEntity.ok(AppResponse.of(HttpStatus.OK.value(), paymentService.initialize(trackingReference)));
+            description = "Redirect the applicant to authorizationUrl. If status is SUCCESS, an earlier attempt was already paid. "
+                    + "The optional body's callbackUrl is the portal page Paystack returns to; it must be on an allowed site.")
+    public ResponseEntity<AppResponse<PaymentResponse>> initialize(
+            @PathVariable String trackingReference,
+            @RequestBody(required = false) InitializePaymentRequest request) {
+        return ResponseEntity.ok(AppResponse.of(HttpStatus.OK.value(),
+                paymentService.initialize(trackingReference, request == null ? null : request.callbackUrl())));
+    }
+
+    @PostMapping("/applications/{trackingReference}/confirm")
+    @Operation(summary = "Check with Paystack whether an application's payment has gone through",
+            description = "For an \"I have paid\" button, or when the applicant did not return through the callback page. "
+                    + "Returns the latest payment; status SUCCESS means the application is now marked paid.")
+    public ResponseEntity<AppResponse<PaymentResponse>> confirm(@PathVariable String trackingReference) {
+        return ResponseEntity.ok(AppResponse.of(HttpStatus.OK.value(), paymentService.confirm(trackingReference)));
     }
 
     @GetMapping("/verify/{reference}")

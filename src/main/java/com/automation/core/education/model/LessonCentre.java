@@ -1,5 +1,7 @@
 package com.automation.core.education.model;
 
+import com.automation.core.lga.model.LocalGovernment;
+import com.automation.core.lga.model.Ward;
 import com.automation.core.global.model.User;
 import com.automation.util.enums.Status;
 import jakarta.persistence.*;
@@ -38,6 +40,15 @@ public class LessonCentre {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id")
     private User createdBy;
+
+    /** Where it is. The ward must be in the local government. Null on applications made before this was collected. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "local_government_id")
+    private LocalGovernment localGovernment;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ward_id")
+    private Ward ward;
 
     @PrePersist
     public void prePersist() {

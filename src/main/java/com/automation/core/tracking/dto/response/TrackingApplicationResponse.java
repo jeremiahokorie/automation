@@ -1,5 +1,6 @@
 package com.automation.core.tracking.dto.response;
 
+import com.automation.core.permit.enums.PermitStatus;
 import com.automation.core.payment.enums.PaymentStatus;
 import com.automation.core.tracking.enums.ActionType;
 import lombok.*;
@@ -20,5 +21,8 @@ public class TrackingApplicationResponse {
     private ActionType actionType;
     private PaymentStatus paymentStatus;
     private boolean permitAvailable;
+    /** ACTIVE, SUSPENDED or REVOKED once approved; null before. */
+    private PermitStatus permitStatus;
+    private String permitStatusReason;
     private LocalDateTime updatedAt;
 }

@@ -26,7 +26,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
+import com.automation.config.FinalApprovalDeniedHandler;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -127,6 +130,7 @@ public class BusinessRegistrationController {
 
     @PutMapping("/{businessNumber}/approve")
     @PreAuthorize("hasRole('SUPERADMIN')")
+    @HandleAuthorizationDenied(handlerClass = FinalApprovalDeniedHandler.class)
     @ApiOperation(value = "approve a business",
             notes = "This endpoint approves a business by its business number")
     public ResponseEntity<AppResponse<ApprovalandRejectResponse>> approveBusiness(
@@ -186,6 +190,55 @@ public class BusinessRegistrationController {
                 .message(AppConstant.ApiResponseMessage.GET)
                 //.recordCount(businesses.size())
                 .status(HttpStatus.OK.value()).data(businesses).error("").build());
+    }
+
+    @GetMapping("/categories")
+    @ApiOperation(value = "list business categories",
+            notes = "Active categories for the registration form. includeInactive=true (SYS_CFG) lists every category")
+    public ResponseEntity<AppResponse<List<BusinessTypeResponse>>> getCategories(
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
+        if (includeInactive && !SecurityUtils.canConfigure()) {
+            throw new AccessDeniedException("Only administrators can see inactive business categories");
+        }
+        List<BusinessTypeResponse> categories = includeInactive
+                ? businessTypeService.getAllIncludingInactive()
+                : businessTypeService.getAllBusiness();
+        return ResponseEntity.ok(AppResponse.<List<BusinessTypeResponse>>builder()
+                .message(AppConstant.ApiResponseMessage.GET)
+                .status(HttpStatus.OK.value()).data(categories).error("").build());
+    }
+
+    @PostMapping("/categories")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
+    @ApiOperation(value = "create a business category")
+    public ResponseEntity<AppResponse<BusinessTypeResponse>> createCategory(@RequestBody BusinessTypeRequest request) {
+        BusinessTypeResponse category = businessTypeService.createBusinessType(request);
+        return ResponseEntity.status(HttpStatus.CREATED).body(AppResponse.<BusinessTypeResponse>builder()
+                .message(AppConstant.ApiResponseMessage.CREATED)
+                .status(HttpStatus.CREATED.value()).data(category).error("").build());
+    }
+
+    @PutMapping("/categories/{id}")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
+    @ApiOperation(value = "update a business category",
+            notes = "Only the fields sent are changed. active=false hides it from the form")
+    public ResponseEntity<AppResponse<BusinessTypeResponse>> updateCategory(@PathVariable Long id,
+                                                                            @RequestBody BusinessTypeRequest request) {
+        BusinessTypeResponse category = businessTypeService.updateBusinessType(id, request);
+        return ResponseEntity.ok(AppResponse.<BusinessTypeResponse>builder()
+                .message(AppConstant.ApiResponseMessage.UPDATE)
+                .status(HttpStatus.OK.value()).data(category).error("").build());
+    }
+
+    @DeleteMapping("/categories/{id}")
+    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
+    @ApiOperation(value = "delete a business category",
+            notes = "Refused with 409 if any business uses it; deactivate it instead")
+    public ResponseEntity<AppResponse<Void>> deleteCategory(@PathVariable Long id) {
+        businessTypeService.deleteBusinessType(id);
+        return ResponseEntity.ok(AppResponse.<Void>builder()
+                .message("Business category deleted")
+                .status(HttpStatus.OK.value()).error("").build());
     }
 
     @GetMapping("/business-summary")

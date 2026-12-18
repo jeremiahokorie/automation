@@ -107,6 +107,25 @@ public class NotificationService {
         emailService.sendEmail(model);
     }
 
+    @Async
+    @EventListener(condition = "#event.type eq 'permit'")
+    public void sendPermitNotificationEmail(EmailNotificationEvent event) {
+        Map<String, String> mailInfo = event.getMessage();
+        MailModel model = new MailModel();
+        model.setFrom(emailFrom);
+        model.setSubject(mailInfo.get("subject"));
+        model.setUseTemplate(true);
+        model.setTemplateName("permitNotification.ftl");
+        model.setTo(new String[]{mailInfo.get("recipient")});
+        // permitNotification.ftl uses every key ApplicationNotificationService.sendPermitEmail sets
+        Map<String, String> mailMap = new HashMap<>(mailInfo);
+        mailMap.put("name", StringUtils.capitalize(mailInfo.get("name")));
+        mailMap.put("portalUrl", portalUrl);
+
+        model.setMessageMap(mailMap);
+        emailService.sendEmail(model);
+    }
+
 //    @Async
 //    @EventListener()
 //    public void smsNotificationHandler(SmsNotificationEvent event) {

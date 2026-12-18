@@ -4,6 +4,8 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import com.automation.util.SecurityUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
+import com.automation.config.FeeChangeDeniedHandler;
 import com.automation.core.global.dto.response.AppResponse;
 import com.automation.core.revenue.dto.request.MdaRevenueHeadMappingRequest;
 import com.automation.core.revenue.dto.request.RevenueHeadRequest;
@@ -26,7 +28,8 @@ public class RevenueHeadController {
     private final RevenueHeadService revenueHeadService;
 
     @PostMapping("/create")
-    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
+    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = FeeChangeDeniedHandler.class)
     public ResponseEntity<AppResponse<RevenueHeadResponse>> createRevenueHead(
             @Valid @RequestBody RevenueHeadRequest request) {
         RevenueHeadResponse response = revenueHeadService.createRevenueHead(request);
@@ -39,7 +42,8 @@ public class RevenueHeadController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
+    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = FeeChangeDeniedHandler.class)
     public ResponseEntity<AppResponse<RevenueHeadResponse>> updateRevenueHead(
             @PathVariable Long id, @Valid @RequestBody RevenueHeadRequest request) {
         return ResponseEntity.ok(AppResponse.of(HttpStatus.OK.value(), revenueHeadService.updateRevenueHead(id, request)));
@@ -57,7 +61,8 @@ public class RevenueHeadController {
     }
 
     @PostMapping("/map-mda")
-    @PreAuthorize(SecurityUtils.CAN_CONFIGURE)
+    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = FeeChangeDeniedHandler.class)
     public ResponseEntity<AppResponse<String>> mapMdaToRevenueHead(
             @Valid @RequestBody MdaRevenueHeadMappingRequest request) {
         revenueHeadService.mapMdaToRevenueHead(request);

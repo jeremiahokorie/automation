@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import org.springframework.data.jpa.repository.Query;
 import com.automation.core.basepa.model.EnvironmentApplication;
 import com.automation.core.commerce.model.BusinessRegistration;
+import com.automation.core.commerce.model.BusinessType;
 import com.automation.core.global.model.User;
 import com.automation.util.enums.Status;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,7 @@ public interface BusinessRepository extends JpaRepository<BusinessRegistration, 
     BusinessRegistration findBybusinessNumber(String businessNumber);
 
     long countByStatus(Status status);
+    long countByBusinessType(BusinessType businessType);
     long countByStatusAndCreatedBy(Status status, User user);
     List<BusinessRegistration> findAllByOrderByCreatedAtDesc();
     Page<BusinessRegistration> findAll(Pageable pageable);

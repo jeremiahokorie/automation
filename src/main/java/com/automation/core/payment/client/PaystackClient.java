@@ -40,13 +40,14 @@ public class PaystackClient {
     }
 
     /** Starts a transaction and returns the checkout URL to redirect the applicant to. */
-    public String initialize(String email, long amountKobo, String currency, String reference, String trackingReference) {
+    public String initialize(String email, long amountKobo, String currency, String reference, String trackingReference,
+                             String callbackUrl) {
         Map<String, Object> body = Map.of(
                 "email", email,
                 "amount", amountKobo,
                 "currency", currency,
                 "reference", reference,
-                "callback_url", properties.getCallbackUrl(),
+                "callback_url", callbackUrl,
                 "metadata", Map.of("trackingReference", trackingReference));
 
         JsonNode data = call(() -> http.post().uri("/transaction/initialize")
@@ -55,6 +56,10 @@ public class PaystackClient {
                 .body(body)
                 .retrieve().body(JsonNode.class));
         return data.path("authorization_url").asText();
+    }
+
+    public boolean isConfigured() {
+        return properties.getSecretKey() != null && !properties.getSecretKey().isBlank();
     }
 
     public PaystackTransaction verify(String reference) {

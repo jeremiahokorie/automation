@@ -18,5 +18,10 @@ public class HealthRegistrationResponse {
     /** Only set in the response to a new submission. */
     private ApplicationPaymentInfo payment;
     private LocalDateTime createdAt;
+    /** Null on applications made before the location was collected. */
+    private String localGovernmentId;
+    private String localGovernmentName;
+    private String wardId;
+    private String wardName;
 }
 

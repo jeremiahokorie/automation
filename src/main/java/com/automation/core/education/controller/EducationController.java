@@ -1,6 +1,8 @@
 package com.automation.core.education.controller;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
+import com.automation.config.FinalApprovalDeniedHandler;
 import com.automation.util.SecurityUtils;
 import com.automation.core.education.dto.request.LessonCentreRegistrationRequest;
 import com.automation.core.education.dto.request.SchoolRegistrationRequest;
@@ -80,6 +82,7 @@ public class EducationController {
 
     @PutMapping("/approve/{id}")
     @PreAuthorize("hasRole('SUPERADMIN')")
+    @HandleAuthorizationDenied(handlerClass = FinalApprovalDeniedHandler.class)
     @ApiOperation("Final approval; generates and issues the licence (Super admin only)")
     public ResponseEntity<Void> approve(
             @PathVariable Long id,

@@ -24,6 +24,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
+import com.automation.config.FinalApprovalDeniedHandler;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 
@@ -94,6 +96,7 @@ public class EnvironmentController {
 
     @PutMapping("/{id}/approve")
     @PreAuthorize("hasRole('SUPERADMIN')")
+    @HandleAuthorizationDenied(handlerClass = FinalApprovalDeniedHandler.class)
     @ApiOperation(value = "approve environment permit",
             notes = "This endpoint approves an environment permit by its ID")
     public ResponseEntity<AppResponse<ApprovalResponse>> approvePermit(

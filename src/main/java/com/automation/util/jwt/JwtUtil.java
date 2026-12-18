@@ -1,6 +1,5 @@
 package com.automation.util.jwt;
 
-import com.automation.core.global.model.Role;
 import com.automation.core.global.model.User;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
@@ -18,7 +17,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.Key;
 import java.util.*;
 import java.util.function.Function;
-import java.util.stream.Collectors;
 
 import static java.security.KeyRep.Type.SECRET;
 
@@ -76,9 +74,7 @@ public class JwtUtil {
             }
         }
 
-        List<String> roles = userDetails.getRoles().stream()
-                .map(Role::getValue)
-                .collect(Collectors.toList());
+        List<String> roles = userDetails.roleValues();
 
         claims.put("roles", roles);
 

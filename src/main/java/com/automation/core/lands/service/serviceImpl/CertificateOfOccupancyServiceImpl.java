@@ -130,6 +130,7 @@ public class CertificateOfOccupancyServiceImpl implements CertificateOfOccupancy
 
     @Override
     public ApprovalResponse approveCofO(Long id, ApprovalRequest commentRequest) {
+        SecurityUtils.requireSuperAdmin(SecurityUtils.FINAL_APPROVAL_DENIED);
         CertificateOfOccupancy permit = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Resource Not Found"));
 

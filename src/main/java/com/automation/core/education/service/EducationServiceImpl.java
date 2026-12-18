@@ -15,6 +15,9 @@ import com.automation.core.education.repository.LessonCentreRegistrationReposito
 import com.automation.core.education.repository.SchoolRegistrationRepository;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
+import com.automation.core.lga.model.LocalGovernment;
+import com.automation.core.lga.model.Ward;
+import com.automation.core.lga.service.LocationResolver;
 import com.automation.core.global.repository.UserRepository;
 import com.automation.util.enums.Status;
 import com.automation.util.SecurityUtils;
@@ -37,10 +40,13 @@ public class EducationServiceImpl implements EducationService {
     private final UserRepository userRepository;
     private final InspectionRepository inspectionRepository;
     private final ApplicationWorkflowService workflowService;
+    private final LocationResolver locationResolver;
 
     @Override
     @Transactional
     public EducationRegistrationResponse registerSchool(SchoolRegistrationRequest request) {
+        // Checked first: a wrong choice is the applicant's to fix, not "a system error" from the catch below
+        LocationResolver.Location location = locationResolver.require(request.getLocalGovernmentId(), request.getWardId(), "the school");
         try {
             SchoolRegistration school = SchoolRegistration.builder()
                     .schoolName(request.getSchoolName())
@@ -49,6 +55,8 @@ public class EducationServiceImpl implements EducationService {
                     .phone(request.getPhone())
                     .email(request.getEmail())
                     .ownerName(request.getOwnerName())
+                    .localGovernment(location.localGovernment())
+                    .ward(location.ward())
                     .createdBy(getCurrentUser())
                     .status(Status.PENDING)
                     .build();
@@ -75,6 +83,7 @@ public class EducationServiceImpl implements EducationService {
     @Override
     @Transactional
     public EducationRegistrationResponse registerLessonCentre(LessonCentreRegistrationRequest request) {
+        LocationResolver.Location location = locationResolver.require(request.getLocalGovernmentId(), request.getWardId(), "the lesson centre");
         LessonCentre centre = LessonCentre.builder()
                 .centreName(request.getCentreName())
                 .subjectSpecialization(request.getSubjectSpecialization())
@@ -82,6 +91,8 @@ public class EducationServiceImpl implements EducationService {
                 .phone(request.getPhone())
                 .email(request.getEmail())
                 .ownerName(request.getOwnerName())
+                .localGovernment(location.localGovernment())
+                .ward(location.ward())
                 .createdBy(getCurrentUser())
                 .status(Status.PENDING)
                 .build();
@@ -184,6 +195,7 @@ public class EducationServiceImpl implements EducationService {
         response.setStatus(school.getStatus().name());
         response.setPermitUrl(school.getPermitUrl());
         response.setCreatedAt(school.getCreatedAt());
+        setLocation(response, school.getLocalGovernment(), school.getWard());
         return response;
     }
 
@@ -199,7 +211,15 @@ public class EducationServiceImpl implements EducationService {
         response.setStatus(centre.getStatus().name());
         response.setPermitUrl(centre.getPermitUrl());
         response.setCreatedAt(centre.getCreatedAt());
+        setLocation(response, centre.getLocalGovernment(), centre.getWard());
         return response;
+    }
+
+    private static void setLocation(EducationRegistrationResponse response, LocalGovernment lga, Ward ward) {
+        response.setLocalGovernmentId(lga == null ? null : lga.getId());
+        response.setLocalGovernmentName(lga == null ? null : lga.getName());
+        response.setWardId(ward == null ? null : ward.getId());
+        response.setWardName(ward == null ? null : ward.getName());
     }
 
     private User getCurrentUser() {

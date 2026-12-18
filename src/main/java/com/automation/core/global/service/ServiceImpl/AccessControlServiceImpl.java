@@ -22,6 +22,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Repository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
 import java.util.List;
@@ -78,10 +79,11 @@ public class AccessControlServiceImpl implements AccessControlService {
     }
 
     @Override
+    @Transactional
     public UserResponse assignRoleToUser(Long userId, Long roleId) {
-        User user = userRepo.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepo.findByIdForUpdate(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Role role = findRole(roleId);
-        if (user.getRoles().stream().noneMatch(r -> r.getId().equals(roleId))) {
+        if (user.getRoles().stream().noneMatch(r -> r.getId().equals(roleId) || (role.getValue() != null && role.getValue().equalsIgnoreCase(r.getValue())))) {
             user.getRoles().add(role);
             userRepo.save(user);
         }
@@ -89,8 +91,9 @@ public class AccessControlServiceImpl implements AccessControlService {
     }
 
     @Override
+    @Transactional
     public UserResponse removeRoleFromUser(Long userId, Long roleId) {
-        User user = userRepo.findById(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
+        User user = userRepo.findByIdForUpdate(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Role role = findRole(roleId);
         if ("SUPERADMIN".equals(role.getValue()) && SecurityUtils.getCurrentUserEmail().equalsIgnoreCase(user.getEmail())) {
             throw new ApiException(HttpStatus.CONFLICT, "You cannot remove your own super admin role");
@@ -111,8 +114,8 @@ public class AccessControlServiceImpl implements AccessControlService {
     private static UserResponse toResponse(User user) {
         return UserResponse.builder().id(user.getId()).email(user.getEmail())
                 .firstName(user.getFirstName()).lastName(user.getLastName())
-                .roleName(user.getRoles().stream().map(Role::getName).collect(Collectors.joining(", ")))
-                .roles(user.getRoles().stream().map(Role::getValue).toList())
+                .roleName(user.roleNames())
+                .roles(user.roleValues())
                 .permissions(user.permissionValues())
                 .build();
     }

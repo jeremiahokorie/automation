@@ -16,6 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -44,6 +45,21 @@ public class DefaultAccessInitializer implements ApplicationRunner {
     private static final Predicate<String> SUPER_USER = value -> Set.of("USER_R", "USER_W", "ROLE_R").contains(value)
             || !(value.startsWith("USER_") || value.startsWith("ROLE_") || Set.of("SYS_CFG", "AUDIT_LOGS").contains(value));
 
+    /**
+     * Default descriptions that changed when final approval and fees became super-admin only: old text to new text.
+     * Rows are only rewritten while they still hold the old default, so text a super admin edited is kept.
+     */
+    static final Map<String, String[]> ROLE_DESCRIPTION_UPDATES = Map.of(
+            "ADMIN", new String[]{"Manages fees, ministries, local governments and reports",
+                    "Manages ministries, local governments and reports"});
+    static final Map<String, String[]> PERMISSION_DESCRIPTION_UPDATES = Map.of(
+            "COO_A", new String[]{"Permission to approve/reject certificate of occupancy applications",
+                    "Permission to reject certificate of occupancy applications"},
+            "STAT_ALLOC_A", new String[]{"Permission to approve/reject statutory allocation applications",
+                    "Permission to reject statutory allocation applications"},
+            "GR_A", new String[]{"Permission to approve/reject ground rent records",
+                    "Permission to reject ground rent records"});
+
     private final RoleRepository roleRepository;
     private final PermissionRepository permissionRepository;
     private final UserRepository userRepository;
@@ -59,8 +75,9 @@ public class DefaultAccessInitializer implements ApplicationRunner {
         grantMissing(superAdmin, permissions);
         grantDefaults(ensure(roles, "Super User", "SUPER_USER", "Has all application permissions but cannot manage users or roles"),
                 permissions, SUPER_USER);
-        grantDefaults(ensure(roles, "Administrator", "ADMIN", "Manages fees, ministries, local governments and reports"),
-                permissions, SUPER_USER.or("SYS_CFG"::equals));
+        Role admin = ensure(roles, "Administrator", "ADMIN", ROLE_DESCRIPTION_UPDATES.get("ADMIN")[1]);
+        grantDefaults(admin, permissions, SUPER_USER.or("SYS_CFG"::equals));
+        updateDefaultDescriptions(admin, permissions);
         grantDefaults(ensure(roles, "Staff", "STAFF", "MDA staff who process and review applications"), permissions, OFFICER::contains);
         find(roles, "OFFICER").ifPresent(officer -> grantDefaults(officer, permissions, OFFICER::contains));
         Role citizen = ensure(roles, "User", "USER", "Citizen. Can create and view their own applications only");
@@ -70,6 +87,22 @@ public class DefaultAccessInitializer implements ApplicationRunner {
         withoutRole.forEach(user -> user.setRoles(new ArrayList<>(List.of(citizen))));
         if (!withoutRole.isEmpty()) {
             log.info("Gave the USER role to {} accounts that had no role", withoutRole.size());
+        }
+    }
+
+    private void updateDefaultDescriptions(Role admin, List<Permission> permissions) {
+        String[] adminText = ROLE_DESCRIPTION_UPDATES.get("ADMIN");
+        if (adminText[0].equals(admin.getDescription())) {
+            admin.setDescription(adminText[1]);
+            roleRepository.save(admin);
+        }
+        for (Permission permission : permissions) {
+            String[] text = PERMISSION_DESCRIPTION_UPDATES.get(permission.getValue());
+            if (text != null && text[0].equals(permission.getDescription())) {
+                permission.setDescription(text[1]);
+                permissionRepository.save(permission);
+                log.info("Updated the description of the {} permission", permission.getValue());
+            }
         }
     }
 

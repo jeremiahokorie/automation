@@ -1,5 +1,14 @@
 package com.automation.core.commerce.service.serviceImpl;
 
+import com.automation.core.tracking.repository.ApplicationTrackingRepository;
+import com.automation.core.tracking.enums.ApplicationStatus;
+import com.automation.core.permit.service.PermitRegistryService;
+import com.automation.core.permit.enums.PermitStatus;
+import com.automation.core.commerce.model.BusinessType;
+import com.automation.core.lga.model.LocalGovernment;
+import com.automation.core.lga.model.Ward;
+import com.automation.core.lga.repository.LocalGovernmentRepository;
+import com.automation.core.lga.repository.WardRepository;
 import org.springframework.transaction.annotation.Transactional;
 import com.automation.util.SecurityUtils;
 import com.automation.core.global.exception.ApiException;
@@ -18,8 +27,6 @@ import com.automation.core.commerce.model.BusinessType;
 import com.automation.core.commerce.repository.BusinessRepository;
 import com.automation.core.commerce.repository.BusinessTypeRepository;
 import com.automation.core.commerce.service.service.BusinessRegistrationService;
-import com.automation.core.global.exception.CustomException;
-import com.automation.core.global.exception.GlobalException;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
@@ -49,6 +56,9 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     private final InspectionRepository inspectionRepository;
     private final UserRepository userRepository;
     private final ApplicationWorkflowService workflowService;
+    private final LocalGovernmentRepository localGovernmentRepository;
+    private final WardRepository wardRepository;
+    private final ApplicationTrackingRepository trackingRepository;
 
 
     @Override
@@ -60,13 +70,11 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         if (businessRegistrationRequest.getBusinessNumber() == null ||
                 businessRegistrationRequest.getBusinessNumber().isEmpty()) {
 
-            throw new CustomException("Business number is required");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Business number is required");
         }
 
         if (businessRegistrationRequest.getBusinessNumber().length() < 5) {
-            throw new CustomException(
-                    "Business number must be at least 5 characters long"
-            );
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Business number must be at least 5 characters long");
         }
 
         // Check if business already exists
@@ -76,11 +84,18 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
                 );
 
         if (businessRegistration != null) {
-            throw new GlobalException("Business already exists");
+            throw new ApiException(HttpStatus.CONFLICT, "A business with this business number is already registered");
         }
+
+        LocalGovernment lga = requireLga(businessRegistrationRequest.getLocalGovernmentId());
+        Ward ward = requireWardIn(businessRegistrationRequest.getWardId(), lga);
+        BusinessType category = requireActiveCategory(businessRegistrationRequest.getBusinessTypeId());
 
         // Create business registration
         businessRegistration = new BusinessRegistration();
+        businessRegistration.setLocalGovernment(lga);
+        businessRegistration.setWard(ward);
+        businessRegistration.setBusinessType(category);
 
         businessRegistration.setBusinessNumber(
                 businessRegistrationRequest.getBusinessNumber()
@@ -122,26 +137,14 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         ApplicationPaymentInfo payment = workflowService.open(ServiceType.COMMERCE_BUSINESS,
                 businessRegistration.getId(), businessRegistration.getCreatedBy(), inspection, businessRegistration.getEmail());
 
-        // Return response
-        return BusinessRegistrationResponse.builder()
-                .id(businessRegistration.getId())
-                .comment(businessRegistration.getComment())
-                .status(businessRegistration.getStatus())
-                .businessName(businessRegistration.getBusinessName())
-                .businessNumber(businessRegistration.getBusinessNumber())
-                .dateRegistered(businessRegistration.getDateRegistered())
-                .ownerName(businessRegistration.getOwnerName())
-                .phone(businessRegistration.getPhone())
-                .address(businessRegistration.getAddress())
-                .email(businessRegistration.getEmail())
-                .isRenewal(false)
-                .isPayed(false)
-                .payment(payment)
-                .build();
+        BusinessRegistrationResponse response = toResponse(businessRegistration);
+        response.setPayment(payment);
+        return response;
     }
 
 
     @Override
+    @Transactional(readOnly = true)
     public List<BusinessRegistrationResponse> getRegisteredBusiness() {
         List<BusinessRegistration> businessRegistrations;
         if (com.automation.util.SecurityUtils.canViewAllApplications()) {
@@ -149,40 +152,26 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         } else {
             businessRegistrations = businessRepository.findByCreatedByOrderByCreatedAtDesc(getCurrentUser());
         }
-        return businessRegistrations.stream().map(businessRegistration -> BusinessRegistrationResponse.builder()
-                .id(businessRegistration.getId())
-                .email(businessRegistration.getEmail())
-                .ownerName(businessRegistration.getOwnerName())
-                .businessName(businessRegistration.getBusinessName())
-                .address(businessRegistration.getAddress())
-                .businessNumber(businessRegistration.getBusinessNumber())
-                .isRenewal(true)
-                .comment(businessRegistration.getComment())
-                .status(businessRegistration.getStatus())
-                .phone(businessRegistration.getPhone())
-                .isPayed(businessRegistration.getIsPayed())
-                .dateRegistered(businessRegistration.getDateRegistered()).build()
-        ).collect(Collectors.toList());
+        return businessRegistrations.stream().map(this::toResponse).collect(Collectors.toList());
     }
 
     @Override
+    @Transactional(readOnly = true)
     public BusinessRegistrationResponse verifyBusiness(String businessNumber) {
         BusinessRegistration businessRegistration = businessRepository.findBybusinessNumber(businessNumber);
         if (businessRegistration == null) {
-            throw new CustomException("Invalid business number");
+            throw new ApiException(HttpStatus.NOT_FOUND, "No business is registered with this business number");
         }
-        return BusinessRegistrationResponse.builder()
-                .id(businessRegistration.getId())
-                .businessName(businessRegistration.getBusinessName())
-                .businessNumber(businessRegistration.getBusinessNumber())
-                .address(businessRegistration.getAddress())
-                .email(businessRegistration.getEmail())
-                .phone(businessRegistration.getPhone())
-                .comment(businessRegistration.getComment())
-                .ownerName(businessRegistration.getOwnerName())
-                .dateRegistered(businessRegistration.getDateRegistered())
-                .isRenewal(businessRegistration.isRenewal())
-                .build();
+        BusinessRegistrationResponse response = toResponse(businessRegistration);
+        // The permit is valid only while the newest approved one (registration or renewal) is active
+        PermitStatus permitStatus = trackingRepository.findFirstByServiceIdInAndApplicationIdAndCurrentStatusOrderByCreatedAtDesc(
+                        List.of(ServiceType.COMMERCE_BUSINESS.name(), ServiceType.COMMERCE_BUSINESS_RENEWAL.name()),
+                        businessRegistration.getId(), ApplicationStatus.APPROVED)
+                .map(PermitRegistryService::statusOf)
+                .orElse(businessRegistration.getStatus() == Status.APPROVED ? PermitStatus.ACTIVE : null);
+        response.setPermitStatus(permitStatus);
+        response.setPermitValid(businessRegistration.getStatus() == Status.APPROVED && permitStatus == PermitStatus.ACTIVE);
+        return response;
     }
 
     @Override
@@ -265,6 +254,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<BusinessRegistrationResponse> getAllRegisteredBusiness(int page, int size, String sortBy, String sortDir) {
         Sort sort = sortDir.equalsIgnoreCase(Sort.Direction.ASC.name())
                 ? Sort.by(sortBy).ascending()
@@ -281,6 +271,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     }
 
     @Override
+    @Transactional(readOnly = true)
     public Page<BusinessRegistrationResponse> getPaginatedBusinesses(int offset, int pageSize) {
         PageRequest pageRequest = PageRequest.of(offset > 0 ? offset - 1 : 0, pageSize, Sort.by(Sort.Direction.DESC, "id"));
         if (com.automation.util.SecurityUtils.canViewAllApplications()) {
@@ -292,6 +283,9 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     }
 
     private BusinessRegistrationResponse toResponse(BusinessRegistration businessRegistration) {
+        LocalGovernment lga = businessRegistration.getLocalGovernment();
+        Ward ward = businessRegistration.getWard();
+        BusinessType category = businessRegistration.getBusinessType();
         return BusinessRegistrationResponse.builder()
                 .id(businessRegistration.getId())
                 .businessName(businessRegistration.getBusinessName())
@@ -305,7 +299,45 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
                 .status(businessRegistration.getStatus())
                 .isPayed(businessRegistration.getIsPayed())
                 .isRenewal(businessRegistration.isRenewal())
+                .localGovernmentId(lga == null ? null : lga.getId())
+                .localGovernmentName(lga == null ? null : lga.getName())
+                .wardId(ward == null ? null : ward.getId())
+                .wardName(ward == null ? null : ward.getName())
+                .businessTypeId(category == null ? null : category.getId())
+                .businessTypeName(category == null ? null : category.getName())
                 .build();
+    }
+
+    private LocalGovernment requireLga(String id) {
+        if (id == null || id.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Select the local government area where the business operates");
+        }
+        return localGovernmentRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "The selected local government area does not exist"));
+    }
+
+    private Ward requireWardIn(String id, LocalGovernment lga) {
+        if (id == null || id.isBlank()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Select the ward where the business operates");
+        }
+        Ward ward = wardRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "The selected ward does not exist"));
+        if (ward.getLocalGovernment() == null || !lga.getId().equals(ward.getLocalGovernment().getId())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The selected ward is not in " + lga.getName());
+        }
+        return ward;
+    }
+
+    private BusinessType requireActiveCategory(Long id) {
+        if (id == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Select a business category");
+        }
+        BusinessType category = businessTypeRepository.findById(id)
+                .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "The selected business category does not exist"));
+        if (!category.isActive()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The business category '" + category.getName() + "' is no longer offered");
+        }
+        return category;
     }
 
     private User getCurrentUser() {

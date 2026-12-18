@@ -120,6 +120,21 @@ public class User implements Serializable {
                 : roles.stream().flatMap(role -> role.permissionValues().stream()).distinct().sorted().toList();
     }
 
+    /**
+     * The values of the roles held (e.g. USER), each once. The join table has no unique key, so a role can be
+     * stored twice for a user; it must still show once.
+     */
+    public List<String> roleValues() {
+        return roles == null ? List.of()
+                : roles.stream().map(Role::getValue).filter(Objects::nonNull).distinct().toList();
+    }
+
+    /** The display names of the roles held, each once, joined with ", ". */
+    public String roleNames() {
+        return roles == null ? ""
+                : roles.stream().map(Role::getName).filter(Objects::nonNull).distinct().collect(Collectors.joining(", "));
+    }
+
     public boolean hasDefaultPassword() {
         return Boolean.TRUE.equals(mustChangePassword);
     }

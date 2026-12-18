@@ -1,5 +1,7 @@
 package com.automation.core.inspection.service;
 
+import com.automation.core.lga.model.Ward;
+import com.automation.core.lga.model.LocalGovernment;
 import com.automation.core.basepa.model.EnvironmentApplication;
 import com.automation.core.basepa.repository.EnvironmentRepository;
 import com.automation.core.commerce.model.BusinessRegistration;
@@ -14,6 +16,9 @@ import com.automation.core.inspection.repository.InspectionRepository;
 import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.core.payment.enums.PaymentStatus;
 import com.automation.core.payment.service.FeeService;
+import com.automation.core.permit.enums.PermitAction;
+import com.automation.core.permit.enums.PermitStatus;
+import com.automation.core.permit.service.PermitRegistryService;
 import com.automation.core.tracking.enums.ActionType;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.enums.ServiceType;
@@ -63,6 +68,7 @@ public class ApplicationWorkflowService {
     private final FileStorageUtil fileStorageUtil;
     private final BusinessRepository businessRepository;
     private final EnvironmentRepository environmentRepository;
+    private final PermitRegistryService permitRegistry;
 
     /**
      * Registers a saved application for tracking, saves its inspection as UNPAID and emails the applicant.
@@ -119,7 +125,7 @@ public class ApplicationWorkflowService {
         }
         if (newStatus == Status.APPROVED) {
             if (!SecurityUtils.isSuperAdmin()) {
-                throw new AccessDeniedException("Only a super admin can give final approval");
+                throw new AccessDeniedException(SecurityUtils.FINAL_APPROVAL_DENIED);
             }
             if (inspection.getStatus() != Status.REVIEWED && inspection.getStatus() != Status.VERIFIED) {
                 throw new ApiException(HttpStatus.CONFLICT, "An officer must review this application before it can be approved");
@@ -141,6 +147,12 @@ public class ApplicationWorkflowService {
             }
             trackingService.updateStatus(tracking.getTrackingReference(), toTrackingStatus(newStatus),
                     newStatus.name(), officer, comment);
+            if (newStatus == Status.APPROVED) {
+                permitRegistry.recordIssued(tracking);
+                notificationService.sendPermitEmail(tracking.getUser().getEmail(), inspection.getApplicantName(),
+                        ServiceType.isKnown(tracking.getServiceId()) ? ServiceType.valueOf(tracking.getServiceId()).getLabel()
+                                : "application", tracking.getTrackingReference(), PermitAction.ISSUED, null);
+            }
         }, () -> log.warn("Inspection {} has no tracking record to update", inspection.getId()));
     }
 
@@ -151,9 +163,23 @@ public class ApplicationWorkflowService {
     @Transactional(readOnly = true)
     public Resource getPermit(String trackingReference, User user) {
         ApplicationTracking tracking = trackingService.getApprovedApplication(trackingReference, user);
-        return Optional.ofNullable(tracking.getPermitUrl())
+        PermitStatus status = PermitRegistryService.statusOf(tracking);
+        // A suspended or revoked permit is only served to staff, for their records, and is marked as such
+        if (status != PermitStatus.ACTIVE && !SecurityUtils.canViewAllApplications()) {
+            throw new AccessDeniedException("This permit has been " + status.name().toLowerCase());
+        }
+        Resource permit = Optional.ofNullable(tracking.getPermitUrl())
                 .flatMap(fileStorageUtil::find)
                 .orElseGet(() -> rebuildPermit(tracking));
+        if (status == PermitStatus.ACTIVE) {
+            return permit;
+        }
+        try {
+            return new ByteArrayResource(PermitUtil.stamp(permit.getContentAsByteArray(), status.name()));
+        } catch (IOException e) {
+            log.warn("Could not mark permit {} as {}; serving it unmarked", trackingReference, status, e);
+            return permit;
+        }
     }
 
     private Resource rebuildPermit(ApplicationTracking tracking) {
@@ -313,64 +339,95 @@ public class ApplicationWorkflowService {
 
     private byte[] generatePermit(Inspection inspection, String reference, LocalDate issuedOn) {
         if (inspection.getBusinessRegistration() != null) {
-            return PermitUtil.generateBusinessPremisesPermit(inspection.getBusinessRegistration(), issuedOn);
+            return PermitUtil.generateBusinessPremisesPermit(inspection.getBusinessRegistration(), reference, issuedOn);
         }
         if (inspection.getEnvironment() != null) {
-            return PermitUtil.generateEnvironmentPermit(inspection.getEnvironment(), issuedOn);
+            return PermitUtil.generateEnvironmentPermit(inspection.getEnvironment(), reference, issuedOn);
         }
         return generateOtherPermit(inspection, reference, issuedOn);
     }
 
+    /** Applications made before the location was collected have none: leave the rows out rather than print N/A. */
+    private static void putLocation(Map<String, String> details, Ward ward, LocalGovernment lga) {
+        if (ward != null) {
+            details.put("Ward", ward.getName());
+        }
+        if (lga != null) {
+            details.put("Local Government Area", lga.getName());
+        }
+    }
+
     private byte[] generateOtherPermit(Inspection inspection, String reference, LocalDate issuedOn) {
         Map<String, String> details = new LinkedHashMap<>();
-        details.put("Reference:", reference);
 
         if (inspection.getSchoolRegistration() != null) {
             var school = inspection.getSchoolRegistration();
-            details.put("School Name:", school.getSchoolName());
-            details.put("School Type:", school.getSchoolType());
-            details.put("Proprietor:", school.getOwnerName());
-            details.put("Address:", school.getAddress());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "SCHOOL REGISTRATION LICENCE", details, issuedOn);
+            details.put("School Type", school.getSchoolType());
+            details.put("Proprietor", school.getOwnerName());
+            details.put("Address", school.getAddress());
+            putLocation(details, school.getWard(), school.getLocalGovernment());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "SCHOOL REGISTRATION LICENCE", reference,
+                    school.getSchoolName(),
+                    "is registered with the Abia State Ministry of Education and licensed to operate as a school, "
+                            + "subject to the laws and regulations governing education in Abia State.",
+                    details, issuedOn);
         }
         if (inspection.getLessonCentreRegistration() != null) {
             var centre = inspection.getLessonCentreRegistration();
-            details.put("Centre Name:", centre.getCentreName());
-            details.put("Specialization:", centre.getSubjectSpecialization());
-            details.put("Proprietor:", centre.getOwnerName());
-            details.put("Address:", centre.getAddress());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "LESSON CENTRE LICENCE", details, issuedOn);
+            details.put("Specialization", centre.getSubjectSpecialization());
+            details.put("Proprietor", centre.getOwnerName());
+            details.put("Address", centre.getAddress());
+            putLocation(details, centre.getWard(), centre.getLocalGovernment());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "LESSON CENTRE LICENCE", reference,
+                    centre.getCentreName(),
+                    "is registered with the Abia State Ministry of Education and licensed to operate as a lesson centre, "
+                            + "subject to the laws and regulations governing education in Abia State.",
+                    details, issuedOn);
         }
         if (inspection.getHealthFacilityRegistration() != null) {
             var facility = inspection.getHealthFacilityRegistration();
-            details.put("Facility Name:", facility.getFacilityName());
-            details.put("Facility Type:", facility.getFacilityType());
-            details.put("Owner:", facility.getOwnerName());
-            details.put("Address:", facility.getAddress());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", details, issuedOn);
+            details.put("Facility Type", facility.getFacilityType());
+            details.put("Owner", facility.getOwnerName());
+            details.put("Address", facility.getAddress());
+            putLocation(details, facility.getWard(), facility.getLocalGovernment());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", reference,
+                    facility.getFacilityName(),
+                    "is registered with the Abia State Ministry of Health and licensed to operate as a health facility, "
+                            + "subject to the laws and regulations governing health care in Abia State.",
+                    details, issuedOn);
         }
         if (inspection.getResearchEthicalApproval() != null) {
             var research = inspection.getResearchEthicalApproval();
-            details.put("Project Title:", research.getProjectTitle());
-            details.put("Principal Investigator:", research.getPrincipalInvestigator());
-            details.put("Institution:", research.getInstitution());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "RESEARCH ETHICAL APPROVAL", details, issuedOn);
+            details.put("Principal Investigator", research.getPrincipalInvestigator());
+            details.put("Institution", research.getInstitution());
+            putLocation(details, research.getWard(), research.getLocalGovernment());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "RESEARCH ETHICAL APPROVAL", reference,
+                    research.getProjectTitle(),
+                    "has received ethical approval from the Abia State Ministry of Health and may be conducted "
+                            + "as described in the approved protocol.",
+                    details, issuedOn);
         }
         if (inspection.getCustomaryAllocationApplication() != null) {
             var land = inspection.getCustomaryAllocationApplication();
-            details.put("Applicant:", inspection.getApplicantName());
-            details.put("Purpose:", land.getLandPurpose());
-            details.put("Land Location:", land.getExistingLandLocation());
-            details.put("LGA:", land.getLga());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "CUSTOMARY LAND ALLOCATION APPROVAL", details, issuedOn);
+            details.put("Purpose", land.getLandPurpose());
+            details.put("Land Location", land.getExistingLandLocation());
+            details.put("Local Government Area", land.getLga());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "CUSTOMARY LAND ALLOCATION APPROVAL", reference,
+                    inspection.getApplicantName(),
+                    "has been granted customary land allocation approval by the Abia State Ministry of Lands "
+                            + "for the land described below.",
+                    details, issuedOn);
         }
         if (inspection.getStatutoryAllocationApplication() != null) {
             var land = inspection.getStatutoryAllocationApplication();
-            details.put("Applicant:", inspection.getApplicantName());
-            details.put("Application Number:", land.getApplicationNo());
-            details.put("Plot Type:", land.getPlotType());
-            details.put("LGA:", land.getLga());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "STATUTORY LAND ALLOCATION APPROVAL", details, issuedOn);
+            details.put("Application Number", land.getApplicationNo());
+            details.put("Plot Type", land.getPlotType());
+            details.put("Local Government Area", land.getLga());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "STATUTORY LAND ALLOCATION APPROVAL", reference,
+                    inspection.getApplicantName(),
+                    "has been granted statutory land allocation approval by the Abia State Ministry of Lands "
+                            + "for the plot described below.",
+                    details, issuedOn);
         }
         return null;
     }

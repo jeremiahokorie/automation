@@ -33,6 +33,9 @@ class ApplicationTrackingServiceImplTest {
     @Mock
     private com.automation.core.mda.service.service.mdaService mdaService;
 
+    @Mock
+    private com.automation.core.tracking.repository.ApplicationTrackingHistoryRepository historyRepository;
+
     @InjectMocks
     private ApplicationTrackingServiceImpl trackingService;
 
@@ -111,5 +114,34 @@ class ApplicationTrackingServiceImplTest {
 
         assertNotNull(result);
         assertEquals(1, result.getContent().size());
+    }
+
+    @Test
+    void permitIsAvailableOnlyWhileActive() {
+        tracking.setServiceId("COMMERCE_BUSINESS");
+        tracking.setCurrentStatus(ApplicationStatus.APPROVED);
+        when(trackingRepository.findByTrackingReference("TRK-12345")).thenReturn(java.util.Optional.of(tracking));
+
+        java.util.Map<com.automation.core.permit.enums.PermitStatus, Boolean> expected = new java.util.LinkedHashMap<>();
+        expected.put(null, true); // approved before the permit registry
+        expected.put(com.automation.core.permit.enums.PermitStatus.ACTIVE, true);
+        expected.put(com.automation.core.permit.enums.PermitStatus.SUSPENDED, false);
+        expected.put(com.automation.core.permit.enums.PermitStatus.REVOKED, false);
+        expected.forEach((status, available) -> {
+            tracking.setPermitStatus(status);
+            tracking.setPermitStatusReason(status == null ? null : "Reason for " + status);
+            var details = trackingService.getTrackingDetails("TRK-12345", user);
+            assertEquals(available, details.isPermitAvailable(), String.valueOf(status));
+            assertEquals(status, details.getPermitStatus());
+            assertEquals(tracking.getPermitStatusReason(), details.getPermitStatusReason());
+        });
+
+        tracking.setPermitStatus(com.automation.core.permit.enums.PermitStatus.SUSPENDED);
+        when(((org.springframework.data.jpa.repository.JpaSpecificationExecutor<ApplicationTracking>) trackingRepository)
+                .findAll(any(), any(Pageable.class))).thenReturn(new PageImpl<>(Collections.singletonList(tracking)));
+        TrackingApplicationResponse row = trackingService.findMyApplications(user, null, null, null, null, PageRequest.of(0, 10))
+                .getContent().get(0);
+        assertFalse(row.isPermitAvailable());
+        assertEquals(com.automation.core.permit.enums.PermitStatus.SUSPENDED, row.getPermitStatus());
     }
 }

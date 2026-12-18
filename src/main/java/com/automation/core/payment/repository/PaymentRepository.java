@@ -14,6 +14,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Optional;
 
 @Repository
@@ -26,6 +27,13 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
     Optional<Payment> findForUpdate(String reference);
 
     Optional<Payment> findFirstByTrackingReferenceAndStatusOrderByIdDesc(String trackingReference, TransactionStatus status);
+
+    List<Payment> findByTrackingReferenceAndStatusOrderByIdDesc(String trackingReference, TransactionStatus status);
+
+    Optional<Payment> findFirstByTrackingReferenceOrderByIdDesc(String trackingReference);
+
+    /** Oldest first, so a backlog is worked through in order. */
+    List<Payment> findTop100ByStatusAndCreatedAtAfterOrderByIdAsc(TransactionStatus status, LocalDateTime createdAfter);
 
     Page<Payment> findByUser(User user, Pageable pageable);
 

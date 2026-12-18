@@ -1,5 +1,6 @@
 package com.automation.core.commerce.dto.response;
 
+import com.automation.core.permit.enums.PermitStatus;
 import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.core.commerce.model.BusinessType;
 import com.automation.util.enums.Status;
@@ -28,6 +29,15 @@ public class BusinessRegistrationResponse {
     private String businessNumber;
     private Boolean isPayed;
     private ApplicationPaymentInfo payment;
-//    private BusinessType businessType;
+    private String localGovernmentId;
+    private String localGovernmentName;
+    private String wardId;
+    private String wardName;
+    private Long businessTypeId;
+    private String businessTypeName;
+    /** Filled by verification: ACTIVE, SUSPENDED or REVOKED, or null if no permit has been issued. */
+    private PermitStatus permitStatus;
+    /** Filled by verification: true only for an approved business whose permit is active. */
+    private Boolean permitValid;
 
 }

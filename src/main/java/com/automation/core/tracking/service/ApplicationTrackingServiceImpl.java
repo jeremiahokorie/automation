@@ -1,5 +1,6 @@
 package com.automation.core.tracking.service;
 
+import com.automation.core.permit.enums.PermitStatus;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.util.SecurityUtils;
 import com.automation.core.global.model.User;
@@ -174,6 +175,8 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
                 .actionType(tracking.getActionType())
                 .paymentStatus(tracking.getPaymentStatus())
                 .permitAvailable(isPermitAvailable(tracking))
+                .permitStatus(tracking.getPermitStatus())
+                .permitStatusReason(tracking.getPermitStatusReason())
                 .actionMessage(tracking.getActionMessage())
                 .history(history.stream().map(this::mapToHistoryResponse).collect(Collectors.toList()))
                 .build();
@@ -210,7 +213,9 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
     }
 
     private static boolean isPermitAvailable(ApplicationTracking tracking) {
-        return tracking.getCurrentStatus() == ApplicationStatus.APPROVED && ServiceType.isKnown(tracking.getServiceId());
+        // Approvals from before the permit registry have no permit status and count as active
+        return tracking.getCurrentStatus() == ApplicationStatus.APPROVED && ServiceType.isKnown(tracking.getServiceId())
+                && (tracking.getPermitStatus() == null || tracking.getPermitStatus() == PermitStatus.ACTIVE);
     }
 
     private void createHistoryEntry(ApplicationTracking tracking, ApplicationStatus status, String stage, String officer, String comment) {
@@ -239,6 +244,8 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
                 .actionType(tracking.getActionType())
                 .paymentStatus(tracking.getPaymentStatus())
                 .permitAvailable(isPermitAvailable(tracking))
+                .permitStatus(tracking.getPermitStatus())
+                .permitStatusReason(tracking.getPermitStatusReason())
                 .updatedAt(tracking.getUpdatedAt())
                 .build();
     }

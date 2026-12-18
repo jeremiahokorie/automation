@@ -1,6 +1,9 @@
 package com.automation.core.lands.controller;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
+import com.automation.config.FinalApprovalDeniedHandler;
+import com.automation.util.SecurityUtils;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.response.ApprovalResponse;
 import com.automation.core.global.dto.response.AppResponse;
@@ -53,7 +56,8 @@ public class GroundRentController {
 
 
     @PutMapping("/{id}/approve")
-    @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'GR_A')")
+    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = FinalApprovalDeniedHandler.class)
     public ResponseEntity<AppResponse<ApprovalResponse>> approvePermit(
             @PathVariable Long id,
             @Valid @RequestBody ApprovalRequest commentRequest) {

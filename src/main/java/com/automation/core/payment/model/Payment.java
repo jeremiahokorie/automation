@@ -57,6 +57,10 @@ public class Payment {
     @Column(length = 500)
     private String authorizationUrl;
 
+    /** Portal page Paystack returns the applicant to. Null on payments started before it was recorded. */
+    @Column(length = 500)
+    private String callbackUrl;
+
     private String channel;
 
     private String gatewayMessage;

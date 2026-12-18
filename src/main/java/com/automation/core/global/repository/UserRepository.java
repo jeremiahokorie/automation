@@ -3,8 +3,11 @@ package com.automation.core.global.repository;
 import com.automation.core.global.model.User;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -20,4 +23,13 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     @Query("select u from User u where u.roles is empty and u.role is null")
     List<User> findWithoutRole();
+
+    /**
+     * Loads a user and locks their row until the transaction ends, so changes to one user's roles happen one at a
+     * time. Hibernate rewrites the whole role list when a role is removed, so overlapping changes would otherwise
+     * undo each other or insert a role twice.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select u from User u where u.id = :id")
+    Optional<User> findByIdForUpdate(@Param("id") Long id);
 }

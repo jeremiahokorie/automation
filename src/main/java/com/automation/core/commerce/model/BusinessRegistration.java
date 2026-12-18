@@ -1,5 +1,8 @@
 package com.automation.core.commerce.model;
 
+import com.automation.core.lga.model.LocalGovernment;
+import com.automation.core.lga.model.Ward;
+
 import com.automation.core.global.model.User;
 import com.automation.util.enums.Status;
 import jakarta.persistence.*;
@@ -55,6 +58,17 @@ public class BusinessRegistration {
         createdAt = LocalDateTime.now();
     }
 
-//    @ManyToOne
-//    private BusinessType businessType;
+    /** Where the business operates. The ward must belong to the LGA. Null on businesses registered before this existed. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "local_government_id")
+    private LocalGovernment localGovernment;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "ward_id")
+    private Ward ward;
+
+    /** The business category. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "business_type_id")
+    private BusinessType businessType;
 }

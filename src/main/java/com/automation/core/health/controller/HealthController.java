@@ -1,6 +1,8 @@
 package com.automation.core.health.controller;
 
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
+import com.automation.config.FinalApprovalDeniedHandler;
 import com.automation.util.SecurityUtils;
 import com.automation.core.health.dto.request.HealthFacilityRegistrationRequest;
 import com.automation.core.health.dto.request.ResearchEthicalApprovalRequest;
@@ -81,6 +83,7 @@ public class HealthController {
 
     @PutMapping("/approve/{id}")
     @PreAuthorize("hasRole('SUPERADMIN')")
+    @HandleAuthorizationDenied(handlerClass = FinalApprovalDeniedHandler.class)
     @ApiOperation("Final approval; generates and issues the licence (Super admin only)")
     public ResponseEntity<Void> approve(
             @PathVariable Long id,

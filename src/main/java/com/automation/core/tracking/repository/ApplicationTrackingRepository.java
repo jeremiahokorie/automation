@@ -18,6 +18,10 @@ public interface ApplicationTrackingRepository extends JpaRepository<Application
     Optional<ApplicationTracking> findByTrackingReference(String trackingReference);
     Optional<ApplicationTracking> findFirstByServiceIdAndApplicationIdOrderByCreatedAtDesc(String serviceId, Long applicationId);
 
+    /** The newest permit for an application, counting renewals (which share the application ID). */
+    Optional<ApplicationTracking> findFirstByServiceIdInAndApplicationIdAndCurrentStatusOrderByCreatedAtDesc(
+            java.util.Collection<String> serviceIds, Long applicationId, ApplicationStatus currentStatus);
+
     /** Columns match ApplicationsReportProvider. A null filter is ignored. */
     @Query(value = """
             SELECT t.trackingReference, t.serviceId, COALESCE(i.applicantName, CONCAT(u.firstName, ' ', u.lastName)), u.email,

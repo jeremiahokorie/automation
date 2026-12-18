@@ -1,5 +1,6 @@
 package com.automation.core.revenue.service.serviceImpl;
 
+import com.automation.util.SecurityUtils;
 import com.automation.core.mda.model.mdaModel;
 import com.automation.core.mda.repository.mdaRepository;
 import com.automation.core.revenue.dto.request.MdaRevenueHeadMappingRequest;
@@ -26,6 +27,7 @@ public class RevenueHeadServiceImpl implements RevenueHeadService {
     @Override
     @Transactional
     public RevenueHeadResponse createRevenueHead(RevenueHeadRequest request) {
+        SecurityUtils.requireSuperAdmin(SecurityUtils.FEE_CHANGE_DENIED);
         RevenueHead revenueHead = RevenueHead.builder()
                 .name(request.getName())
                 .revenueHeadCode(request.getRevenueHeadCode())
@@ -39,6 +41,7 @@ public class RevenueHeadServiceImpl implements RevenueHeadService {
     @Override
     @Transactional
     public RevenueHeadResponse updateRevenueHead(Long id, RevenueHeadRequest request) {
+        SecurityUtils.requireSuperAdmin(SecurityUtils.FEE_CHANGE_DENIED);
         RevenueHead revenueHead = revenueHeadRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Revenue Head not found"));
         revenueHead.setName(request.getName());
@@ -57,6 +60,7 @@ public class RevenueHeadServiceImpl implements RevenueHeadService {
     @Override
     @Transactional
     public void mapMdaToRevenueHead(MdaRevenueHeadMappingRequest mappingRequest) {
+        SecurityUtils.requireSuperAdmin(SecurityUtils.FEE_CHANGE_DENIED);
         RevenueHead revenueHead = revenueHeadRepository.findById(mappingRequest.getRevenueHeadId())
                 .orElseThrow(() -> new ResourceNotFoundException("Revenue Head not found"));
 

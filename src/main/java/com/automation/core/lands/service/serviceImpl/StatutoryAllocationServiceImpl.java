@@ -114,6 +114,7 @@ public class StatutoryAllocationServiceImpl implements StatutoryAllocationServic
 
     @Override
     public ApprovalResponse approveStatutory(Long id, ApprovalRequest commentRequest) {
+        SecurityUtils.requireSuperAdmin(SecurityUtils.FINAL_APPROVAL_DENIED);
         StatutoryAllocation statutoryAllocation = statutoryAllocationRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Resource Not Found"));
 

@@ -1,5 +1,8 @@
 package com.automation.core.global.verification.service;
 
+import org.springframework.http.HttpStatus;
+import com.automation.core.global.exception.ApiException;
+import com.automation.core.permit.enums.PermitStatus;
 import com.automation.core.abiaid.service.AbiaStateIdentificationService.AbiaStateIdentificationService;
 import com.automation.core.abiaid.dto.response.AbiaStateIdentificationResponse;
 import com.automation.core.commerce.service.service.BusinessRegistrationService;
@@ -34,10 +37,20 @@ public class GlobalVerificationServiceImpl implements GlobalVerificationService 
         // 2. Try Business Registration
         try {
             BusinessRegistrationResponse bizResponse = businessService.verifyBusiness(documentNumber);
+            PermitStatus permit = bizResponse.getPermitStatus();
+            if (permit == PermitStatus.SUSPENDED || permit == PermitStatus.REVOKED) {
+                VerificationResponse invalid = buildResponse(false, "BUSINESS", bizResponse.getBusinessName(), permit.name(), bizResponse);
+                invalid.setMessage("This permit has been " + permit.name().toLowerCase() + " and is not valid");
+                return invalid;
+            }
             return buildResponse(true, "BUSINESS", bizResponse.getBusinessName(),
                                 bizResponse.getStatus().toString(), bizResponse);
         } catch (ResourceNotFoundException e) {
             // Continue to next provider
+        } catch (ApiException e) {
+            if (e.getStatus() != HttpStatus.NOT_FOUND) {
+                throw e;
+            }
         }
 
         // If no provider found a match

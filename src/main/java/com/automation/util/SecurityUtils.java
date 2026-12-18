@@ -1,5 +1,6 @@
 package com.automation.util;
 
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -27,6 +28,24 @@ public class SecurityUtils {
     // Access is decided by permissions, so changing a role's permissions takes effect on the next request.
     // ROLE_SUPERADMIN is always allowed, so a super admin cannot be locked out.
 
+    /**
+     * For {@code @PreAuthorize} on final approvals and fee changes. Pair it with {@code @HandleAuthorizationDenied}
+     * and {@link com.automation.config.FinalApprovalDeniedHandler} or {@link com.automation.config.FeeChangeDeniedHandler}
+     * so a refusal carries the message below instead of "Access Denied".
+     */
+    public static final String IS_SUPER_ADMIN = "hasAuthority('ROLE_SUPERADMIN')";
+
+    public static final String FINAL_APPROVAL_DENIED = "Only a super admin can give final approval";
+
+    public static final String FEE_CHANGE_DENIED = "Only a super admin can change fees";
+
+    /** Service-level guard for code paths that approve or change fees, so they stay protected whoever calls them. */
+    public static void requireSuperAdmin(String refusal) {
+        if (!isSuperAdmin()) {
+            throw new AccessDeniedException(refusal);
+        }
+    }
+
     /** For {@code @PreAuthorize} on endpoints that process applications. */
     public static final String IS_OFFICER = "hasAnyAuthority('ROLE_SUPERADMIN', 'INSP_W', 'INSP_A')";
 
@@ -44,6 +63,11 @@ public class SecurityUtils {
 
     public static boolean canViewAllReports() {
         return hasAny("ROLE_SUPERADMIN", "REPORT_GEN");
+    }
+
+    /** Same check as {@link #CAN_CONFIGURE}. */
+    public static boolean canConfigure() {
+        return hasAny("ROLE_SUPERADMIN", "SYS_CFG");
     }
 
     public static boolean isSuperAdmin() {

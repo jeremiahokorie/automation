@@ -42,7 +42,6 @@ import org.springframework.stereotype.Service;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
-import java.util.stream.Collectors;
 
 @Slf4j
 @RequiredArgsConstructor
@@ -290,7 +289,6 @@ public class UserServiceImpl implements UserService {
     }
 
     private UserResponse toResponse(User user) {
-        List<Role> roles = user.getRoles() == null ? List.of() : user.getRoles();
         return UserResponse.builder()
                 .id(user.getId())
                 .email(user.getEmail())
@@ -303,8 +301,8 @@ public class UserServiceImpl implements UserService {
                 .state(user.getState())
                 .street(user.getStreet())
                 .zip(user.getZip())
-                .roleName(roles.stream().map(Role::getName).collect(Collectors.joining(", ")))
-                .roles(roles.stream().map(Role::getValue).toList())
+                .roleName(user.roleNames())
+                .roles(user.roleValues())
                 .build();
     }
 
