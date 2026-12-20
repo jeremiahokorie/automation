@@ -11,6 +11,8 @@ import com.automation.core.payment.enums.PaymentStatus;
 import com.automation.core.payment.enums.TransactionStatus;
 import com.automation.core.payment.model.Payment;
 import com.automation.core.payment.repository.PaymentRepository;
+import com.automation.core.settings.service.EffectivePaymentSettings;
+import com.automation.core.settings.service.PaymentSettingsService;
 import com.automation.core.tracking.enums.ServiceType;
 import com.automation.core.tracking.model.ApplicationTracking;
 import com.automation.core.tracking.repository.ApplicationTrackingRepository;
@@ -47,6 +49,8 @@ public class PaymentService {
     private final UserRepository userRepository;
     private final FeeService feeService;
     private final PaystackProperties properties;
+    /** Callback page and allowed sites in force, as saved in the portal or configured */
+    private final PaymentSettingsService paymentSettings;
 
     /** Returns a checkout URL, or a SUCCESS payment if an earlier attempt turns out to have gone through. */
     public PaymentResponse initialize(String trackingReference) {
@@ -54,7 +58,7 @@ public class PaymentService {
     }
 
     /**
-     * @param requestedCallbackUrl the portal page to return to after paying; null uses {@code paystack.callback-url}
+     * @param requestedCallbackUrl the portal page to return to after paying; null uses the callback URL in force
      */
     public PaymentResponse initialize(String trackingReference, String requestedCallbackUrl) {
         String callbackUrl = resolveCallbackUrl(requestedCallbackUrl);
@@ -84,7 +88,7 @@ public class PaymentService {
             }
             // A checkout started for another portal page would send the applicant back to the wrong place
             if (checked.getStatus() == TransactionStatus.PENDING && checked.getAmount().compareTo(fee) == 0
-                    && callbackUrl.equals(Objects.requireNonNullElse(checked.getCallbackUrl(), properties.getCallbackUrl()))) {
+                    && callbackUrl.equals(Objects.requireNonNullElse(checked.getCallbackUrl(), paymentSettings.effective().callbackUrl()))) {
                 return PaymentResponse.from(checked);
             }
         }
@@ -182,16 +186,17 @@ public class PaymentService {
 
     /** Accepts only http(s) pages on an allowed site, so a checkout can't be used to send applicants elsewhere. */
     String resolveCallbackUrl(String requested) {
+        EffectivePaymentSettings settings = paymentSettings.effective();
         if (requested == null || requested.isBlank()) {
-            String configured = properties.getCallbackUrl();
+            String configured = settings.callbackUrl();
             if (configured == null || configured.isBlank()) {
                 throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, "Online payment is not configured");
             }
             return configured;
         }
         String origin = originOf(requested.trim());
-        boolean allowed = origin != null && (origin.equals(originOf(properties.getCallbackUrl()))
-                || properties.getAllowedCallbackOrigins().stream().map(PaymentService::originOf).anyMatch(origin::equals));
+        boolean allowed = origin != null && (origin.equals(originOf(settings.callbackUrl()))
+                || settings.allowedCallbackOrigins().stream().map(PaymentService::originOf).anyMatch(origin::equals));
         if (!allowed) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "callbackUrl must be a page on the portal");
         }
@@ -199,7 +204,7 @@ public class PaymentService {
     }
 
     /** scheme://host[:port] in lower case, or null if the value is not an absolute http(s) URL. */
-    static String originOf(String url) {
+    public static String originOf(String url) {
         if (url == null || url.isBlank()) {
             return null;
         }

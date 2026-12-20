@@ -9,6 +9,8 @@ import com.automation.core.payment.enums.TransactionStatus;
 import com.automation.core.payment.model.Payment;
 import com.automation.core.payment.repository.PaymentRepository;
 import com.automation.core.payment.service.PaymentSettlementService;
+import com.automation.core.settings.service.EffectivePaymentSettings;
+import com.automation.core.settings.service.PaymentSettingsService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -72,7 +74,9 @@ class PaymentSettlementServiceTest {
     @Test
     void webhookSignatureIsChecked() {
         PaystackProperties properties = new PaystackProperties();
-        PaystackClient client = new PaystackClient(properties);
+        PaymentSettingsService settings = mock(PaymentSettingsService.class);
+        when(settings.effective()).thenAnswer(i -> EffectivePaymentSettings.fromProperties(properties));
+        PaystackClient client = new PaystackClient(settings);
         // A missing key must never make signatures forgeable
         assertThrows(ApiException.class, () -> client.isValidSignature("{}".getBytes(), "abc"));
 

@@ -13,7 +13,7 @@ Build with JDK 17 (Lombok annotation processing fails on JDK 25 with mass "canno
 - **All tests**: `./mvnw test`
 - **Single test**: `./mvnw test -Dtest=ApplicationTrackingServiceImplTest` (or `-Dtest=ClassName#methodName`)
 
-Running needs `DB_HOST` (the full JDBC URL, not a hostname), `DB_USERNAME`, `DB_PASSWORD`, `EMAILUSER`, `EMAILPASSWORD` and `GITHUB_TOKEN`. Payments also need `PAYSTACK_SECRET_KEY` and `PAYSTACK_CALLBACK_URL`. Tests need none of these: they are Mockito unit tests, and there is no Spring context test.
+Running needs `DB_HOST` (the full JDBC URL, not a hostname), `DB_USERNAME`, `DB_PASSWORD`, `EMAILUSER`, `EMAILPASSWORD` and `GITHUB_TOKEN`. Payments also need `PAYSTACK_SECRET_KEY` and `PAYSTACK_CALLBACK_URL`. Tests need none of these: most are Mockito unit tests, and the repository and migration tests (`PermitRecordRepositoryTest`, `PaymentRepositoryDateTest`, `PermitRegistryMigrationTest`) run on in-memory H2 in MySQL mode. There is no full application-context test (`AutomationApplicationTests` is commented out).
 
 `settings.xml` (GitHub Packages, `GITHUB_ACTOR`/`GITHUB_TOKEN`) is only used if passed with `-s settings.xml`; normal builds and CI don't need it.
 
@@ -43,6 +43,10 @@ Throw `ApiException(HttpStatus, message)` for expected failures; `GlobalExceptio
 ### Permit registry
 
 An issued permit is an `ApplicationTracking` row with `currentStatus` APPROVED; `core/permit` (`/api/permits`) lists them with the holder name joined from the application by `serviceId` + `applicationId`. Approval (`ApplicationWorkflowService.changeStatus`) calls `PermitRegistryService.recordIssued` (permit `ACTIVE`, `ISSUED` history) and emails the owner. Officers flag; only a super admin dismisses flags or suspends, reinstates and revokes (revocation is final). A suspended or revoked permit is not downloadable by the applicant, staff get it stamped, and business verification reports it as not valid. A null `permitStatus` on an approved record counts as active. Permit emails use the `permit` event type and `permitNotification.ftl`.
+
+### Portal settings
+
+`core/settings` (`/api/settings`) stores branding (application name, tagline, and the logo and favicon as database blobs) and Paystack settings in `system_setting` and `branding_asset`. Only the branding `GET`s are public; everything else is super admin only, `SYS_CFG` included. Payment code must read Paystack values through `PaymentSettingsService.effective()`, which uses saved values and falls back to `PaystackProperties`. It is cached for 60 s and cleared on save. Never read `PaystackProperties` directly, except `reconcile`. The saved secret key is AES-GCM encrypted with `SETTINGS_ENCRYPTION_KEY` and never returned. After a key change, the old key still verifies payments and webhook signatures for `paystack.reconcile.lookback-hours`.
 
 ### Notifications
 

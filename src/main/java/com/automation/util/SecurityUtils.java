@@ -39,6 +39,8 @@ public class SecurityUtils {
 
     public static final String FEE_CHANGE_DENIED = "Only a super admin can change fees";
 
+    public static final String SETTINGS_DENIED = "Only a super admin can manage portal settings";
+
     /** Service-level guard for code paths that approve or change fees, so they stay protected whoever calls them. */
     public static void requireSuperAdmin(String refusal) {
         if (!isSuperAdmin()) {

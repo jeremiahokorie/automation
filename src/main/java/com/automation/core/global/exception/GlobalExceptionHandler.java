@@ -10,8 +10,10 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
+import java.sql.SQLException;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
@@ -51,6 +53,22 @@ public class GlobalExceptionHandler {
                 .body(AppResponse.error(HttpStatus.NOT_FOUND.value(), "No endpoint " + ex.getHttpMethod() + " /" + ex.getResourcePath()));
     }
 
+    static final String BRANDING_FILE_TOO_LARGE = "The file is too large. Logos must be 1 MB or smaller and favicons 256 KB or smaller.";
+    static final String FILE_TOO_LARGE = "The file is too large.";
+    static final String VALUE_TOO_LARGE = "The file is too large to store.";
+
+    /**
+     * An upload over spring.servlet.multipart.max-file-size, refused before any controller sees it. The limits
+     * named in the branding message apply only to the logo and favicon, so other uploads get a plain one.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<AppResponse<Void>> handleTooLarge(MaxUploadSizeExceededException ex, WebRequest request) {
+        String path = request.getDescription(false).replace("uri=", "");
+        boolean branding = path.endsWith("/api/settings/branding/logo") || path.endsWith("/api/settings/branding/favicon");
+        return ResponseEntity.badRequest()
+                .body(AppResponse.error(HttpStatus.BAD_REQUEST.value(), branding ? BRANDING_FILE_TOO_LARGE : FILE_TOO_LARGE));
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleGeneralException(Exception ex, WebRequest request) {
         Map<String, Object> body = new HashMap<>();
@@ -62,12 +80,27 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(body, HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
-    /** A database constraint refused the change: a 409 with a plain message, never the SQL. */
+    /**
+     * A database constraint refused the change: a 409 with a plain message, never the SQL. A value too long for its
+     * column (SQLState 22001, such as an image larger than its blob column) is the client's input, so a 400.
+     */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<AppResponse<Void>> handleConstraintViolation(DataIntegrityViolationException ex) {
         log.warn("Database constraint refused a change: {}", ex.getMostSpecificCause().getMessage());
+        if (isDataTooLong(ex)) {
+            return ResponseEntity.badRequest().body(AppResponse.error(HttpStatus.BAD_REQUEST.value(), VALUE_TOO_LARGE));
+        }
         return ResponseEntity.status(HttpStatus.CONFLICT)
                 .body(AppResponse.error(HttpStatus.CONFLICT.value(), "This change conflicts with existing data. Refresh and try again."));
+    }
+
+    private static boolean isDataTooLong(Throwable ex) {
+        for (Throwable cause = ex; cause != null && cause.getCause() != cause; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && "22001".equals(sql.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @ExceptionHandler(DuplicateResourceException.class)

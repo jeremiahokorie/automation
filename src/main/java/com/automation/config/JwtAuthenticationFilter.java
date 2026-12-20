@@ -31,7 +31,9 @@ import java.util.stream.Collectors;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
-    private static final Set<String> ALLOWED_WITH_DEFAULT_PASSWORD = Set.of("/auth/users/change-password", "/auth/login");
+    // Branding is public, and the change-password page shows it too
+    private static final Set<String> ALLOWED_WITH_DEFAULT_PASSWORD = Set.of("/auth/users/change-password", "/auth/login",
+            "/api/settings/branding", "/api/settings/branding/logo", "/api/settings/branding/favicon");
 
     @Autowired
     private UserDetailsService userDetailsService;

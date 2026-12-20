@@ -100,7 +100,11 @@ public class WebSecurityConfig{
                                         "/auth/*/services",
                                         "/local-governments/**",
                                         "/wards/local-governments/**",
-                                        "/revenue/all"
+                                        "/revenue/all",
+                                        // Branding, shown on the landing, login and register pages
+                                        "/api/settings/branding",
+                                        "/api/settings/branding/logo",
+                                        "/api/settings/branding/favicon"
                                 ).permitAll()
                                 .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 

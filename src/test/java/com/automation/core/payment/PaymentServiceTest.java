@@ -14,6 +14,8 @@ import com.automation.core.payment.repository.PaymentRepository;
 import com.automation.core.payment.service.FeeService;
 import com.automation.core.payment.service.PaymentService;
 import com.automation.core.payment.service.PaymentSettlementService;
+import com.automation.core.settings.service.EffectivePaymentSettings;
+import com.automation.core.settings.service.PaymentSettingsService;
 import com.automation.core.tracking.enums.ServiceType;
 import com.automation.core.tracking.model.ApplicationTracking;
 import com.automation.core.tracking.repository.ApplicationTrackingRepository;
@@ -47,6 +49,7 @@ class PaymentServiceTest {
     @Mock private ApplicationTrackingRepository trackingRepository;
     @Mock private UserRepository userRepository;
     @Mock private FeeService feeService;
+    @Mock private PaymentSettingsService paymentSettings;
 
     private PaystackProperties properties;
     private PaymentService service;
@@ -58,7 +61,8 @@ class PaymentServiceTest {
         properties.setCallbackUrl(DEFAULT_CALLBACK);
         properties.setAllowedCallbackOrigins(List.of("http://localhost:5173"));
         service = new PaymentService(paystackClient, settlementService, paymentRepository, trackingRepository,
-                userRepository, feeService, properties);
+                userRepository, feeService, properties, paymentSettings);
+        lenient().when(paymentSettings.effective()).thenAnswer(i -> EffectivePaymentSettings.fromProperties(properties));
 
         applicant = new User();
         applicant.setId(1L);
