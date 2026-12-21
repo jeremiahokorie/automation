@@ -10,14 +10,18 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import com.automation.config.RoleChangeDeniedHandler;
+import com.automation.util.SecurityUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
 @Slf4j
 @RequestMapping("api/auth")
 @RequiredArgsConstructor
-@PreAuthorize("hasRole('SUPERADMIN')")
+@PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
+@HandleAuthorizationDenied(handlerClass = RoleChangeDeniedHandler.class)
 public class PermissionController {
     private final PermissionService permissionService;
 

@@ -28,7 +28,7 @@ import org.springframework.web.multipart.MultipartFile;
 import java.util.Locale;
 
 /**
- * Portal settings for super admins: branding (read by everyone, before sign-in too) and Paystack. Request bodies of
+ * System settings for global admins: branding (read by everyone, before sign-in too) and Paystack. Request bodies of
  * the payment endpoints carry the secret key and are never logged.
  */
 @RestController
@@ -50,9 +50,9 @@ public class SettingsController {
     }
 
     @PutMapping("/branding")
-    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
     @HandleAuthorizationDenied(handlerClass = SettingsChangeDeniedHandler.class)
-    @Operation(summary = "Change the application name and tagline (super admin)")
+    @Operation(summary = "Change the application name and tagline (global admin)")
     public ResponseEntity<AppResponse<BrandingResponse>> updateBranding(@RequestBody(required = false) UpdateBrandingRequest request) {
         return ok(brandingService.update(request));
     }
@@ -72,18 +72,18 @@ public class SettingsController {
     }
 
     @PostMapping(value = "/branding/{kind:logo|favicon}", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
-    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
     @HandleAuthorizationDenied(handlerClass = SettingsChangeDeniedHandler.class)
-    @Operation(summary = "Upload the logo (PNG, JPG or WebP, 1 MB) or favicon (PNG or ICO, 256 KB) (super admin)")
+    @Operation(summary = "Upload the logo (PNG, JPG or WebP, 1 MB) or favicon (PNG or ICO, 256 KB) (global admin)")
     public ResponseEntity<AppResponse<BrandingResponse>> uploadImage(@PathVariable String kind,
                                                                      @RequestPart(value = "file", required = false) MultipartFile file) {
         return ok(brandingService.upload(kindOf(kind), file));
     }
 
     @DeleteMapping("/branding/{kind:logo|favicon}")
-    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
     @HandleAuthorizationDenied(handlerClass = SettingsChangeDeniedHandler.class)
-    @Operation(summary = "Remove the uploaded logo or favicon, so the default shows again (super admin)")
+    @Operation(summary = "Remove the uploaded logo or favicon, so the default shows again (global admin)")
     public ResponseEntity<AppResponse<BrandingResponse>> deleteImage(@PathVariable String kind) {
         return ok(brandingService.delete(kindOf(kind)));
     }
@@ -91,26 +91,26 @@ public class SettingsController {
     // --- Payment ---
 
     @GetMapping("/payment")
-    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
     @HandleAuthorizationDenied(handlerClass = SettingsChangeDeniedHandler.class)
-    @Operation(summary = "Paystack settings in force (super admin). Never includes the secret key.")
+    @Operation(summary = "Paystack settings in force (global admin). Never includes the secret key.")
     public ResponseEntity<AppResponse<PaymentSettingsResponse>> getPayment() {
         return ok(paymentSettingsService.get());
     }
 
     @PutMapping("/payment")
-    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
     @HandleAuthorizationDenied(handlerClass = SettingsChangeDeniedHandler.class)
-    @Operation(summary = "Save Paystack settings; they apply at once (super admin)",
+    @Operation(summary = "Save Paystack settings; they apply at once (global admin)",
             description = "Leave secretKey out to keep the saved key.")
     public ResponseEntity<AppResponse<PaymentSettingsResponse>> updatePayment(@RequestBody(required = false) UpdatePaymentSettingsRequest request) {
         return ok(paymentSettingsService.update(request));
     }
 
     @PostMapping("/payment/test")
-    @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
     @HandleAuthorizationDenied(handlerClass = SettingsChangeDeniedHandler.class)
-    @Operation(summary = "Check Paystack settings against Paystack without saving them (super admin)",
+    @Operation(summary = "Check Paystack settings against Paystack without saving them (global admin)",
             description = "Leave secretKey out to test the saved key.")
     public ResponseEntity<AppResponse<PaymentConnectionTestResponse>> testPayment(@RequestBody(required = false) UpdatePaymentSettingsRequest request) {
         return ok(connectionTestService.test(request));

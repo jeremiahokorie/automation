@@ -39,7 +39,34 @@ public class SecurityUtils {
 
     public static final String FEE_CHANGE_DENIED = "Only a super admin can change fees";
 
-    public static final String SETTINGS_DENIED = "Only a super admin can manage portal settings";
+    // --- Global admin: above super admin ---
+    // A global admin also holds ROLE_SUPERADMIN (CustomUserDetailsService adds it), so every super-admin check
+    // passes for them. Only roles and permissions, system settings and the two top roles are global-admin only.
+
+    /** Role values that only a global admin may give, take away, or manage the holders of. */
+    public static final Set<String> TOP_ROLES = Set.of("GLOBALADMIN", "SUPERADMIN");
+
+    /** For {@code @PreAuthorize} on system settings and on creating or changing roles and permissions. */
+    public static final String IS_GLOBAL_ADMIN = "hasAuthority('ROLE_GLOBALADMIN')";
+
+    public static final String SETTINGS_DENIED = "Only a global admin can manage system settings";
+
+    public static final String ROLES_DENIED = "Only a global admin can create or change roles and permissions";
+
+    public static final String TOP_ROLE_DENIED = "Only a global admin can give or remove the Global Admin and Super Admin roles";
+
+    public static final String TOP_USER_DENIED = "Only a global admin can change or delete a global admin or super admin account";
+
+    public static boolean isGlobalAdmin() {
+        return hasAny("ROLE_GLOBALADMIN");
+    }
+
+    /** Service-level guard for global-admin-only code paths, so they stay protected whoever calls them. */
+    public static void requireGlobalAdmin(String refusal) {
+        if (!isGlobalAdmin()) {
+            throw new AccessDeniedException(refusal);
+        }
+    }
 
     /** Service-level guard for code paths that approve or change fees, so they stay protected whoever calls them. */
     public static void requireSuperAdmin(String refusal) {

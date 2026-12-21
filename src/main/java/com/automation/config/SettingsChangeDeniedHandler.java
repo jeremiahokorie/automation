@@ -8,9 +8,9 @@ import org.springframework.security.authorization.method.MethodAuthorizationDeni
 import org.springframework.stereotype.Component;
 
 /**
- * Refuses portal settings (branding, payment) to everyone but super admins with a clear 403 message. Use with
+ * Refuses system settings (branding, payment) to everyone but global admins with a clear 403 message. Use with
  * {@code @HandleAuthorizationDenied(handlerClass = SettingsChangeDeniedHandler.class)} next to
- * {@code @PreAuthorize(SecurityUtils.IS_SUPER_ADMIN)}.
+ * {@code @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)}.
  */
 @Component
 public class SettingsChangeDeniedHandler implements MethodAuthorizationDeniedHandler {

@@ -97,13 +97,13 @@ public class PaymentSettingsService {
     }
 
     public PaymentSettingsResponse get() {
-        SecurityUtils.requireSuperAdmin(SecurityUtils.SETTINGS_DENIED);
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.SETTINGS_DENIED);
         return toResponse(load());
     }
 
     @Transactional
     public PaymentSettingsResponse update(UpdatePaymentSettingsRequest request) {
-        SecurityUtils.requireSuperAdmin(SecurityUtils.SETTINGS_DENIED);
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.SETTINGS_DENIED);
         EffectivePaymentSettings current = load();
         ValidatedSettings valid = validate(request, current);
         boolean secretChanged = valid.secretKeySent() && !valid.secretKey().equals(current.secretKey());

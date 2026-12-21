@@ -37,7 +37,7 @@ public class WardActivityServiceImpl implements WardActivityService {
     private static final String DELETED_USER = "Deleted user";
 
     /** See and manage the activity of every ward. */
-    private static final Set<String> ALL_WARDS_ROLES = Set.of("SUPERADMIN", "ADMIN");
+    private static final Set<String> ALL_WARDS_ROLES = Set.of("GLOBALADMIN", "SUPERADMIN", "ADMIN");
     /** See and manage only the activity of the ward their account is linked to. */
     private static final Set<String> OWN_WARD_ROLES = Set.of("REPRESENTATIVE", "WARD_LEADER");
 

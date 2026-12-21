@@ -26,7 +26,7 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class DefaultAccessInitializerTest {
 
-    private static final String[] PERMISSIONS = {"USER_R", "USER_M", "ROLE_R", "ROLE_M", "BUS_REG_R", "BUS_REG_W", "BUS_REG_A",
+    private static final String[] PERMISSIONS = {"USER_R", "USER_M", "ROLE_R", "ROLE_M", "ROLE_W", "BUS_REG_R", "BUS_REG_W", "BUS_REG_A",
             "INSP_R", "INSP_W", "SYS_CFG", "REPORT_GEN", null};
 
     @Mock
@@ -65,7 +65,31 @@ class DefaultAccessInitializerTest {
         assertTrue(access().get("ADMIN").containsAll(List.of("USER_R", "SYS_CFG")));
         assertFalse(access().get("ADMIN").contains("USER_M"));
         assertFalse(access().get("SUPER_USER").contains("SYS_CFG"));
-        assertEquals(PERMISSIONS.length - 1, access().get("SUPERADMIN").size());
+        assertEquals(PERMISSIONS.length - 1, access().get("GLOBALADMIN").size());
+        // Everything but changing roles and permissions
+        assertEquals(PERMISSIONS.length - 2, access().get("SUPERADMIN").size());
+        assertFalse(access().get("SUPERADMIN").contains("ROLE_W"));
+        assertTrue(access().get("SUPERADMIN").containsAll(List.of("ROLE_R", "USER_R", "SYS_CFG")));
+    }
+
+    @Test
+    void superAdminLosesRoleChangesAndItsOldDescription() {
+        Role superAdmin = Role.builder().id(1L).value("SUPERADMIN").description("Has all permissions including user and role management")
+                .permissions(new ArrayList<>(List.of(permission(5L, "ROLE_W"), permission(3L, "ROLE_R")))).build();
+        stored.add(superAdmin);
+
+        initializer.run(null);
+
+        assertFalse(access().get("SUPERADMIN").contains("ROLE_W"));
+        assertTrue(access().get("SUPERADMIN").contains("ROLE_R"));
+        assertEquals("Has all permissions except managing roles, permissions and system settings", superAdmin.getDescription());
+        assertTrue(access().get("GLOBALADMIN").contains("ROLE_W"));
+    }
+
+    @Test
+    void theGlobalAdminRoleIsNeverGivenToAnyoneAtStartup() {
+        initializer.run(null);
+        verify(users, never()).save(any());
     }
 
     @Test
@@ -76,7 +100,7 @@ class DefaultAccessInitializerTest {
         initializer.run(null);
 
         assertEquals(List.of("INSP_R"), access().get("STAFF"));
-        assertEquals(5, stored.size());
+        assertEquals(6, stored.size());
     }
 
     @Test

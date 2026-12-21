@@ -26,7 +26,8 @@ import java.util.stream.Collectors;
 /**
  * Makes sure the roles the application relies on exist and have permissions. This runs at startup rather
  * than as a Flyway migration because Hibernate creates part of the schema after Flyway has finished.
- * Safe to repeat: a role that already has permissions keeps exactly what the super admin chose.
+ * Safe to repeat: a role that already has permissions keeps exactly what was chosen for it, except GLOBALADMIN,
+ * which always has every permission, and SUPERADMIN, which always has every permission but ROLE_W.
  */
 @Slf4j
 @Component
@@ -51,7 +52,12 @@ public class DefaultAccessInitializer implements ApplicationRunner {
      */
     static final Map<String, String[]> ROLE_DESCRIPTION_UPDATES = Map.of(
             "ADMIN", new String[]{"Manages fees, ministries, local governments and reports",
-                    "Manages ministries, local governments and reports"});
+                    "Manages ministries, local governments and reports"},
+            "SUPERADMIN", new String[]{"Has all permissions including user and role management",
+                    "Has all permissions except managing roles, permissions and system settings"});
+
+    /** Changing roles and permissions is for global admins only, so super admins do not hold it. */
+    static final Set<String> GLOBAL_ADMIN_ONLY = Set.of("ROLE_W");
     static final Map<String, String[]> PERMISSION_DESCRIPTION_UPDATES = Map.of(
             "COO_A", new String[]{"Permission to approve/reject certificate of occupancy applications",
                     "Permission to reject certificate of occupancy applications"},
@@ -71,13 +77,23 @@ public class DefaultAccessInitializer implements ApplicationRunner {
         List<Permission> permissions = permissionRepository.findAll().stream()
                 .filter(permission -> permission.getValue() != null).toList();
 
-        Role superAdmin = ensure(roles, "Super Administrator", "SUPERADMIN", "Has all permissions including user and role management");
-        grantMissing(superAdmin, permissions);
+        // The global admin is given to its first holder by docs/sql/global_admin_role.sql, never automatically
+        Role globalAdmin = ensure(roles, "Global Administrator", "GLOBALADMIN",
+                "Has every permission, including roles, permissions and system settings");
+        grantMissing(globalAdmin, permissions);
+        Role superAdmin = ensure(roles, "Super Administrator", "SUPERADMIN", ROLE_DESCRIPTION_UPDATES.get("SUPERADMIN")[1]);
+        grantMissing(superAdmin, permissions.stream().filter(p -> !GLOBAL_ADMIN_ONLY.contains(p.getValue())).toList());
+        revoke(superAdmin, GLOBAL_ADMIN_ONLY);
         grantDefaults(ensure(roles, "Super User", "SUPER_USER", "Has all application permissions but cannot manage users or roles"),
                 permissions, SUPER_USER);
         Role admin = ensure(roles, "Administrator", "ADMIN", ROLE_DESCRIPTION_UPDATES.get("ADMIN")[1]);
         grantDefaults(admin, permissions, SUPER_USER.or("SYS_CFG"::equals));
         updateDefaultDescriptions(admin, permissions);
+        String[] superAdminText = ROLE_DESCRIPTION_UPDATES.get("SUPERADMIN");
+        if (superAdminText[0].equals(superAdmin.getDescription())) {
+            superAdmin.setDescription(superAdminText[1]);
+            roleRepository.save(superAdmin);
+        }
         grantDefaults(ensure(roles, "Staff", "STAFF", "MDA staff who process and review applications"), permissions, OFFICER::contains);
         find(roles, "OFFICER").ifPresent(officer -> grantDefaults(officer, permissions, OFFICER::contains));
         Role citizen = ensure(roles, "User", "USER", "Citizen. Can create and view their own applications only");
@@ -87,6 +103,13 @@ public class DefaultAccessInitializer implements ApplicationRunner {
         withoutRole.forEach(user -> user.setRoles(new ArrayList<>(List.of(citizen))));
         if (!withoutRole.isEmpty()) {
             log.info("Gave the USER role to {} accounts that had no role", withoutRole.size());
+        }
+    }
+
+    private void revoke(Role role, Set<String> values) {
+        if (role.getPermissions() != null && role.getPermissions().removeIf(p -> values.contains(p.getValue()))) {
+            roleRepository.save(role);
+            log.info("Removed {} from the {} role", values, role.getValue());
         }
     }
 

@@ -80,8 +80,15 @@ class AdminUserServiceTest {
                 .getAnnotation(PreAuthorize.class).value());
         assertEquals(SUPER_ADMIN_ONLY, UserController.class.getMethod("deleteUserById", Long.class)
                 .getAnnotation(PreAuthorize.class).value());
+        // Giving roles to users: super admins (top roles are checked in the service)
         assertEquals(SUPER_ADMIN_ONLY, AccessControlController.class.getAnnotation(PreAuthorize.class).value());
-        assertEquals(SUPER_ADMIN_ONLY, PermissionController.class.getAnnotation(PreAuthorize.class).value());
+        // Creating or changing roles and permissions: global admins only
+        assertEquals("hasAuthority('ROLE_GLOBALADMIN')", PermissionController.class.getAnnotation(PreAuthorize.class).value());
+        for (String method : new String[]{"createRole", "createPermission", "assignPermissionToRole", "updateRole"}) {
+            java.lang.reflect.Method m = java.util.Arrays.stream(AccessControlController.class.getMethods())
+                    .filter(x -> x.getName().equals(method)).findFirst().orElseThrow();
+            assertEquals("hasAuthority('ROLE_GLOBALADMIN')", m.getAnnotation(PreAuthorize.class).value(), method);
+        }
     }
 
     @Test
@@ -225,6 +232,53 @@ class AdminUserServiceTest {
 
         service.changePassword("staff@x.ng", new ChangePasswordRequest("default1", "my-own-1"));
         assertFalse(staff.hasDefaultPassword());
+    }
+
+    // --- top roles: only a global admin creates, changes or deletes super admins and global admins ---
+
+    @Test
+    void superAdminCannotCreateASuperAdminOrGlobalAdmin() {
+        for (String value : List.of("SUPERADMIN", "GLOBALADMIN")) {
+            when(roles.findById(4L)).thenReturn(Optional.of(role(value)));
+            AccessDeniedException e = assertThrows(AccessDeniedException.class, () -> service.createAdminUser(request()));
+            assertEquals("Only a global admin can give or remove the Global Admin and Super Admin roles", e.getMessage());
+        }
+        verify(users, never()).save(any());
+    }
+
+    @Test
+    void globalAdminCanCreateASuperAdmin() {
+        loginAs("global@x.ng", "ROLE_GLOBALADMIN");
+        when(roles.findById(4L)).thenReturn(Optional.of(role("SUPERADMIN")));
+        when(users.save(any())).thenAnswer(call -> call.getArgument(0));
+
+        assertEquals("SUPERADMIN name", service.createAdminUser(request()).getRole());
+    }
+
+    @Test
+    void superAdminCannotEditOrDeleteATopAdmin() {
+        for (String value : List.of("SUPERADMIN", "GLOBALADMIN")) {
+            User top = user(9L, "top@x.ng");
+            top.setRoles(new ArrayList<>(List.of(role(value))));
+            when(users.findById(9L)).thenReturn(Optional.of(top));
+
+            assertEquals("Only a global admin can change or delete a global admin or super admin account",
+                    assertThrows(AccessDeniedException.class, () -> service.deleteById(9L)).getMessage());
+            assertThrows(AccessDeniedException.class, () -> service.updateUser(9L, new UserRequest()));
+        }
+        verify(users, never()).delete(any());
+        verify(users, never()).save(any());
+    }
+
+    @Test
+    void globalAdminCanDeleteASuperAdmin() {
+        loginAs("global@x.ng", "ROLE_GLOBALADMIN");
+        User top = user(9L, "top@x.ng");
+        top.setRoles(new ArrayList<>(List.of(role("SUPERADMIN"))));
+        when(users.findById(9L)).thenReturn(Optional.of(top));
+
+        service.deleteById(9L);
+        verify(users).delete(top);
     }
 
     private static UserAdminRequest request() {

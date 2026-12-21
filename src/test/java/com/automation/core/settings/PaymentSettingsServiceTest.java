@@ -109,7 +109,7 @@ class PaymentSettingsServiceTest {
         RestClient.Builder builder = RestClient.builder();
         paystack = MockRestServiceServer.bindTo(builder).build();
         client = new PaystackClient(service, builder.build());
-        signIn("super@x.ng", "ROLE_SUPERADMIN");
+        signIn("global@x.ng", "ROLE_GLOBALADMIN", "ROLE_SUPERADMIN");
     }
 
     @AfterEach
@@ -258,10 +258,13 @@ class PaymentSettingsServiceTest {
     }
 
     @Test
-    void onlySuperAdminsCanReadOrChangePaymentSettings() {
-        signIn("admin@x.ng", "ROLE_ADMIN", "SYS_CFG");
-        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.get());
-        assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.update(request(NEW_KEY, null)));
+    void onlyGlobalAdminsCanReadOrChangePaymentSettings() {
+        for (String[] authorities : new String[][]{{"ROLE_ADMIN", "SYS_CFG"}, {"ROLE_SUPERADMIN"}}) {
+            signIn("admin@x.ng", authorities);
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.get());
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> service.update(request(NEW_KEY, null)));
+            assertThrows(org.springframework.security.access.AccessDeniedException.class, () -> tester().test(request(NEW_KEY, null)));
+        }
     }
 
     // --- payments use the saved settings ---

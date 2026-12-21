@@ -22,7 +22,7 @@ public class PaymentConnectionTestService {
     private final SettingsEditor editor;
 
     public PaymentConnectionTestResponse test(UpdatePaymentSettingsRequest request) {
-        SecurityUtils.requireSuperAdmin(SecurityUtils.SETTINGS_DENIED);
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.SETTINGS_DENIED);
         PaymentSettingsService.ValidatedSettings valid = settings.validate(request);
         try {
             paystackClient.checkKey(valid.baseUrl(), valid.secretKey());

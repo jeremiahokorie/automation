@@ -101,4 +101,22 @@ class DuplicateRoleTest {
         assertEquals(List.of("USER", "STAFF"), staff.roleValues());
         assertEquals("User, Staff", staff.roleNames());
     }
+    @Test
+    void aGlobalAdminWhoStillHoldsSuperAdminShowsAsGlobalAdminOnly() {
+        User admin = new User();
+        admin.setRoles(new ArrayList<>(List.of(
+                role(1, "Super Administrator", "SUPERADMIN"), role(2, "Global Administrator", "GLOBALADMIN"))));
+
+        assertEquals(List.of("GLOBALADMIN"), admin.roleValues());
+        assertEquals("Global Administrator", admin.roleNames());
+    }
+
+    @Test
+    void aSuperAdminWithoutGlobalAdminStillShowsAsSuperAdmin() {
+        User admin = new User();
+        admin.setRoles(new ArrayList<>(List.of(role(1, "Super Administrator", "SUPERADMIN"), role(4, "Staff", "STAFF"))));
+
+        assertEquals(List.of("SUPERADMIN", "STAFF"), admin.roleValues());
+        assertEquals("Super Administrator, Staff", admin.roleNames());
+    }
 }

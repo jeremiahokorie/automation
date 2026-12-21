@@ -34,7 +34,7 @@ import java.util.stream.Collectors;
 @Service
 public class AccessControlServiceImpl implements AccessControlService {
     /** Referred to by value in the code. */
-    private static final Set<String> BUILT_IN_ROLES = Set.of("SUPERADMIN", "SUPER_USER", "ADMIN", "STAFF", "USER");
+    private static final Set<String> BUILT_IN_ROLES = Set.of("GLOBALADMIN", "SUPERADMIN", "SUPER_USER", "ADMIN", "STAFF", "USER");
 
     private final RoleRepository roleRepo;
     private final PermissionRepository permissionRepo;
@@ -43,6 +43,7 @@ public class AccessControlServiceImpl implements AccessControlService {
 
     @Override
     public RolesResponse createRole(RolesRequest request) {
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.ROLES_DENIED);
         String value = normaliseRoleValue(request);
         if (roleRepo.findByValue(value).isPresent()) {
             throw new DuplicateResourceException("A role with the value " + value + " already exists");
@@ -57,6 +58,7 @@ public class AccessControlServiceImpl implements AccessControlService {
 
     @Override
     public PermissionResponse createPermission(PermissionRequest request) {
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.ROLES_DENIED);
         Permission permission = new Permission();
         permission.setName(request.getName());
         permission.setValue(request.getValue());
@@ -68,6 +70,7 @@ public class AccessControlServiceImpl implements AccessControlService {
 
     @Override
     public RolesResponse assignPermissionToRole(Long roleId, Long permissionId) {
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.ROLES_DENIED);
         Role role = findRole(roleId);
         Permission permission = permissionRepo.findById(permissionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Permission not found"));
@@ -83,6 +86,7 @@ public class AccessControlServiceImpl implements AccessControlService {
     public UserResponse assignRoleToUser(Long userId, Long roleId) {
         User user = userRepo.findByIdForUpdate(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Role role = findRole(roleId);
+        requireGlobalAdminForTopRole(role);
         if (user.getRoles().stream().noneMatch(r -> r.getId().equals(roleId) || (role.getValue() != null && role.getValue().equalsIgnoreCase(r.getValue())))) {
             user.getRoles().add(role);
             userRepo.save(user);
@@ -95,8 +99,10 @@ public class AccessControlServiceImpl implements AccessControlService {
     public UserResponse removeRoleFromUser(Long userId, Long roleId) {
         User user = userRepo.findByIdForUpdate(userId).orElseThrow(() -> new ResourceNotFoundException("User not found"));
         Role role = findRole(roleId);
-        if ("SUPERADMIN".equals(role.getValue()) && SecurityUtils.getCurrentUserEmail().equalsIgnoreCase(user.getEmail())) {
-            throw new ApiException(HttpStatus.CONFLICT, "You cannot remove your own super admin role");
+        requireGlobalAdminForTopRole(role);
+        if (isTopRole(role) && SecurityUtils.getCurrentUserEmail().equalsIgnoreCase(user.getEmail())) {
+            throw new ApiException(HttpStatus.CONFLICT, "You cannot remove your own "
+                    + ("GLOBALADMIN".equalsIgnoreCase(role.getValue()) ? "global admin" : "super admin") + " role");
         }
         if (user.getRoles().removeIf(held -> held.getId().equals(roleId))) {
             if (user.getRoles().isEmpty()) {
@@ -141,6 +147,7 @@ public class AccessControlServiceImpl implements AccessControlService {
 
     @Override
     public RolesResponse updateRole(Long id, RolesRequest request) {
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.ROLES_DENIED);
         Role role = findRole(id);
         String value = normaliseRoleValue(request);
         if (!value.equals(role.getValue())) {
@@ -166,6 +173,17 @@ public class AccessControlServiceImpl implements AccessControlService {
 
     private List<Permission> findPermissions(List<Long> ids) {
         return ids == null ? new ArrayList<>() : new ArrayList<>(permissionRepo.findAllById(ids));
+    }
+
+    private static boolean isTopRole(Role role) {
+        return role.getValue() != null && SecurityUtils.TOP_ROLES.contains(role.getValue().toUpperCase(java.util.Locale.ROOT));
+    }
+
+    /** Super admins may give and remove any role except Global Admin and Super Admin. */
+    private static void requireGlobalAdminForTopRole(Role role) {
+        if (isTopRole(role)) {
+            SecurityUtils.requireGlobalAdmin(SecurityUtils.TOP_ROLE_DENIED);
+        }
     }
 
     /** Access checks compare "ROLE_" + value exactly, so "Admin" or "ROLE_ADMIN" would grant nothing. */

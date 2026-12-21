@@ -121,18 +121,24 @@ public class User implements Serializable {
     }
 
     /**
-     * The values of the roles held (e.g. USER), each once. The join table has no unique key, so a role can be
-     * stored twice for a user; it must still show once.
+     * The values of the roles shown for this user (e.g. USER), each once. The join table has no unique key, so a
+     * role can be stored twice for a user; it must still show once. A global admin is already a super admin, so a
+     * SUPERADMIN role they also hold is not shown. This is display only: authorities come from
+     * CustomUserDetailsService.
      */
     public List<String> roleValues() {
-        return roles == null ? List.of()
-                : roles.stream().map(Role::getValue).filter(Objects::nonNull).distinct().toList();
+        return shownRoles().map(Role::getValue).filter(Objects::nonNull).distinct().toList();
     }
 
-    /** The display names of the roles held, each once, joined with ", ". */
+    /** The display names of the roles shown for this user (see {@link #roleValues()}), each once, joined with ", ". */
     public String roleNames() {
-        return roles == null ? ""
-                : roles.stream().map(Role::getName).filter(Objects::nonNull).distinct().collect(Collectors.joining(", "));
+        return shownRoles().map(Role::getName).filter(Objects::nonNull).distinct().collect(Collectors.joining(", "));
+    }
+
+    private java.util.stream.Stream<Role> shownRoles() {
+        if (roles == null) return java.util.stream.Stream.empty();
+        boolean globalAdmin = roles.stream().anyMatch(role -> "GLOBALADMIN".equals(role.getValue()));
+        return roles.stream().filter(role -> !(globalAdmin && "SUPERADMIN".equals(role.getValue())));
     }
 
     public boolean hasDefaultPassword() {

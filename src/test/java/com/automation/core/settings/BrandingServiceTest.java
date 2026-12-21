@@ -68,7 +68,7 @@ class BrandingServiceTest {
         when(editor.email()).thenReturn("super@x.ng");
         when(editor.displayName()).thenReturn("Ada Obi");
         service = new BrandingService(settings, assets, editor);
-        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("super@x.ng", null, "ROLE_SUPERADMIN"));
+        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("global@x.ng", null, "ROLE_GLOBALADMIN", "ROLE_SUPERADMIN"));
     }
 
     @AfterEach
@@ -193,11 +193,14 @@ class BrandingServiceTest {
     }
 
     @Test
-    void onlySuperAdminsCanChangeBranding() {
-        SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin@x.ng", null, "ROLE_ADMIN", "SYS_CFG"));
-        assertThrows(AccessDeniedException.class, () -> service.update(new UpdateBrandingRequest("Abia", null)));
-        assertThrows(AccessDeniedException.class, () -> service.upload(BrandingAssetKind.LOGO, file("logo.png", PNG)));
-        assertThrows(AccessDeniedException.class, () -> service.delete(BrandingAssetKind.LOGO));
+    void onlyGlobalAdminsCanChangeBranding() {
+        for (String[] authorities : new String[][]{{"ROLE_ADMIN", "SYS_CFG"}, {"ROLE_SUPERADMIN"}}) {
+            SecurityContextHolder.getContext().setAuthentication(new TestingAuthenticationToken("admin@x.ng", null, authorities));
+            AccessDeniedException e = assertThrows(AccessDeniedException.class, () -> service.update(new UpdateBrandingRequest("Abia", null)));
+            assertEquals("Only a global admin can manage system settings", e.getMessage());
+            assertThrows(AccessDeniedException.class, () -> service.upload(BrandingAssetKind.LOGO, file("logo.png", PNG)));
+            assertThrows(AccessDeniedException.class, () -> service.delete(BrandingAssetKind.LOGO));
+        }
         // Reading stays open to everyone
         assertNull(service.get().appName());
     }

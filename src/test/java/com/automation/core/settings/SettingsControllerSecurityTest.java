@@ -148,15 +148,29 @@ class SettingsControllerSecurityTest {
     }
 
     @Test
-    void superAdminCanUseEverySettingsEndpoint() throws Exception {
+    void superAdminIsRefusedEverySettingsChange() throws Exception {
         RequestPostProcessor superAdmin = user("super@x.ng").authorities(() -> "ROLE_SUPERADMIN");
         for (MockHttpServletRequestBuilder request : superAdminRequests()) {
-            mvc.perform(request.with(superAdmin)).andExpect(status().isOk());
+            mvc.perform(request.with(superAdmin))
+                    .andExpect(status().isForbidden())
+                    .andExpect(jsonPath("$.message").value("Only a global admin can manage system settings"));
         }
-        mvc.perform(get("/api/settings/payment").with(superAdmin))
+        verifyNoInteractions(paymentSettingsService, connectionTestService);
+        // Branding stays public
+        mvc.perform(get("/api/settings/branding").with(superAdmin)).andExpect(status().isOk());
+    }
+
+    @Test
+    void globalAdminCanUseEverySettingsEndpoint() throws Exception {
+        // A global admin also holds ROLE_SUPERADMIN (CustomUserDetailsService adds it)
+        RequestPostProcessor globalAdmin = user("global@x.ng").authorities(() -> "ROLE_GLOBALADMIN", () -> "ROLE_SUPERADMIN");
+        for (MockHttpServletRequestBuilder request : superAdminRequests()) {
+            mvc.perform(request.with(globalAdmin)).andExpect(status().isOk());
+        }
+        mvc.perform(get("/api/settings/payment").with(globalAdmin))
                 .andExpect(jsonPath("$.data.secretKeyHint").value("sk_live_••••1a2b"))
                 .andExpect(jsonPath("$.data.secretKey").doesNotExist());
-        mvc.perform(post("/api/settings/payment/test").with(superAdmin).contentType(MediaType.APPLICATION_JSON).content(PAYMENT_BODY))
+        mvc.perform(post("/api/settings/payment/test").with(globalAdmin).contentType(MediaType.APPLICATION_JSON).content(PAYMENT_BODY))
                 .andExpect(jsonPath("$.data.ok").value(true))
                 .andExpect(jsonPath("$.data.mode").value("LIVE"));
     }

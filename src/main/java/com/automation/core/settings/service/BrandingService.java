@@ -67,7 +67,7 @@ public class BrandingService {
 
     @Transactional
     public BrandingResponse update(UpdateBrandingRequest request) {
-        SecurityUtils.requireSuperAdmin(SecurityUtils.SETTINGS_DENIED);
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.SETTINGS_DENIED);
         String appName = request == null || request.appName() == null ? "" : request.appName().trim();
         if (appName.length() < 2 || appName.length() > 60) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Enter the application name");
@@ -88,7 +88,7 @@ public class BrandingService {
 
     @Transactional
     public BrandingResponse upload(BrandingAssetKind kind, MultipartFile file) {
-        SecurityUtils.requireSuperAdmin(SecurityUtils.SETTINGS_DENIED);
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.SETTINGS_DENIED);
         boolean logo = kind == BrandingAssetKind.LOGO;
         if (file != null && file.getSize() > (logo ? MAX_LOGO_BYTES : MAX_FAVICON_BYTES)) {
             throw new ApiException(HttpStatus.BAD_REQUEST, logo ? LOGO_TOO_LARGE : FAVICON_TOO_LARGE);
@@ -108,7 +108,7 @@ public class BrandingService {
 
     @Transactional
     public BrandingResponse delete(BrandingAssetKind kind) {
-        SecurityUtils.requireSuperAdmin(SecurityUtils.SETTINGS_DENIED);
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.SETTINGS_DENIED);
         if (assets.existsById(kind)) {
             assets.deleteById(kind);
             log.info("Branding {} removed by {}", label(kind), editor.email());

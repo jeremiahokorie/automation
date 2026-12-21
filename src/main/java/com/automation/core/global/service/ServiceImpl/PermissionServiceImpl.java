@@ -20,6 +20,7 @@ public class PermissionServiceImpl implements PermissionService {
 
     @Override
     public PermissionResponse addPermission(PermissionRequest permission) {
+        com.automation.util.SecurityUtils.requireGlobalAdmin(com.automation.util.SecurityUtils.ROLES_DENIED);
         Optional<Permission> permissions = permissionRepository.findByname(permission.getName());
 
         if (permissions.isPresent()) {

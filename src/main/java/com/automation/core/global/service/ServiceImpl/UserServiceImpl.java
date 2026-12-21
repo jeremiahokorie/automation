@@ -136,6 +136,7 @@ public class UserServiceImpl implements UserService {
         if (isCurrentUser(user)) {
             throw new ApiException(HttpStatus.CONFLICT, "You cannot delete your own account");
         }
+        requireGlobalAdminForTopUser(user);
         try {
             userRepository.delete(user);
         } catch (DataIntegrityViolationException e) {
@@ -162,6 +163,10 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with ID: " + userId));
         if (!isCurrentUser(user) && !SecurityUtils.isSuperAdmin()) {
             throw new AccessDeniedException("You can only update your own profile");
+        }
+        if (!isCurrentUser(user)) {
+            // Changing a top admin's email would let a super admin take over the account through a password reset
+            requireGlobalAdminForTopUser(user);
         }
         // Checked before anything changes, so a refused request leaves the profile as it was
         Ward newWard = hasWard(request.getLocalGovernmentId(), request.getWardId())
@@ -236,6 +241,10 @@ public class UserServiceImpl implements UserService {
                 .orElseThrow(() -> new ApiException(HttpStatus.BAD_REQUEST, "Role not found"));
         if (CITIZEN_ROLE.equals(role.getValue())) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "Choose an admin or staff role. Citizens register themselves");
+        }
+        if (role.getValue() != null && SecurityUtils.TOP_ROLES.contains(role.getValue().toUpperCase(java.util.Locale.ROOT))) {
+            // Only a global admin creates super admins (or other global admins)
+            SecurityUtils.requireGlobalAdmin(SecurityUtils.TOP_ROLE_DENIED);
         }
         boolean hasWard = hasWard(request.getLocalGovernmentId(), request.getWardId());
         if (!hasWard && WARD_LEADER_ROLE.equals(role.getValue())) {
@@ -313,6 +322,15 @@ public class UserServiceImpl implements UserService {
 
     private static boolean isSameWard(Ward current, Ward requested) {
         return current != null && current.getId() != null && current.getId().equals(requested.getId());
+    }
+
+    /** Global admin and super admin accounts are changed or deleted by global admins only (or by themselves). */
+    private static void requireGlobalAdminForTopUser(User user) {
+        boolean top = user.getRoles() != null && user.getRoles().stream().map(Role::getValue)
+                .anyMatch(value -> value != null && SecurityUtils.TOP_ROLES.contains(value.toUpperCase(java.util.Locale.ROOT)));
+        if (top) {
+            SecurityUtils.requireGlobalAdmin(SecurityUtils.TOP_USER_DENIED);
+        }
     }
 
     private static boolean isCurrentUser(User user) {

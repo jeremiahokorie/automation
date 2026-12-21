@@ -47,8 +47,11 @@ public class CustomUserDetailsService implements UserDetailsService {
         }
         // ROLE_<value> and permission values are what hasRole/hasAuthority checks expect;
         // the display name is kept for roles that were created without a value
-        return user.getRoles().stream()
-                .flatMap(role -> Stream.concat(Stream.of(role.getName()), role.getAuthorities().stream()))
+        // A global admin is also a super admin, so every super-admin check passes for them
+        boolean globalAdmin = user.getRoles().stream().anyMatch(role -> "GLOBALADMIN".equals(role.getValue()));
+        return Stream.concat(
+                        user.getRoles().stream().flatMap(role -> Stream.concat(Stream.of(role.getName()), role.getAuthorities().stream())),
+                        globalAdmin ? Stream.of("ROLE_SUPERADMIN") : Stream.<String>empty())
                 .filter(Objects::nonNull)
                 .distinct()
                 .map(SimpleGrantedAuthority::new)

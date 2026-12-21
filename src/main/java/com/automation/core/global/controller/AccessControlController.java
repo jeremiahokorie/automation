@@ -15,7 +15,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import com.automation.config.RoleChangeDeniedHandler;
+import com.automation.util.SecurityUtils;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -24,6 +27,9 @@ import java.util.List;
 @Slf4j
 @RequestMapping("/auth/access")
 @RequiredArgsConstructor
+// Default for the user-role endpoints: super admins (and global admins, who also hold ROLE_SUPERADMIN). Only a global
+// admin may give or remove the two top roles; AccessControlServiceImpl checks that. Creating or changing roles and
+// permissions is global admin only.
 @PreAuthorize("hasRole('SUPERADMIN')")
 public class AccessControlController {
     private final AccessControlService accessControlService;
@@ -36,6 +42,8 @@ public class AccessControlController {
 //    }
 
     @PostMapping("/roles")
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = RoleChangeDeniedHandler.class)
     public ResponseEntity<AppResponse<RolesResponse>> createRole(@RequestBody RolesRequest request) {
         RolesResponse rolesResponse = accessControlService.createRole(request);
         AppResponse<RolesResponse> response = AppResponse.<RolesResponse>builder()
@@ -45,6 +53,8 @@ public class AccessControlController {
     }
 
     @PostMapping("/permissions")
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = RoleChangeDeniedHandler.class)
     public ResponseEntity<AppResponse<PermissionResponse>> createPermission(@RequestBody PermissionRequest request) {
         PermissionResponse permissionResponse =  accessControlService.createPermission(request);
         AppResponse<PermissionResponse> response = AppResponse.<PermissionResponse>builder()
@@ -54,6 +64,8 @@ public class AccessControlController {
     }
 
     @PostMapping("/roles/{roleId}/permissions/{permissionId}")
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = RoleChangeDeniedHandler.class)
     public RolesResponse assignPermissionToRole(@PathVariable Long roleId, @PathVariable Long permissionId) {
         return accessControlService.assignPermissionToRole(roleId, permissionId);
     }
@@ -88,6 +100,8 @@ public class AccessControlController {
     }
 
     @PutMapping("/{id}")
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = RoleChangeDeniedHandler.class)
     public ResponseEntity<AppResponse<RolesResponse>> updateRole(@PathVariable Long id, @RequestBody RolesRequest request) {
         RolesResponse updatedRole = accessControlService.updateRole(id, request);
         return ResponseEntity.ok().body(AppResponse.<RolesResponse>builder()
