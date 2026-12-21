@@ -31,6 +31,8 @@ class PaymentSettlementServiceTest {
     private PaymentRepository paymentRepository;
     @Mock
     private ApplicationWorkflowService workflowService;
+    @Mock
+    private com.automation.core.demandnotice.service.DemandNoticeSettlement demandNoticeSettlement;
     @InjectMocks
     private PaymentSettlementService settlement;
 
@@ -88,6 +90,19 @@ class PaymentSettlementServiceTest {
         assertTrue(client.isValidSignature(body, signature));
         assertFalse(client.isValidSignature("tampered".getBytes(), signature));
         assertFalse(client.isValidSignature(body, null));
+    }
+
+    @Test
+    void aDemandNoticePaymentGoesToTheNoticeNotTheApplicationWorkflow() {
+        payment.setServiceType(com.automation.core.tracking.enums.ServiceType.DEMAND_NOTICE);
+        payment.setTrackingReference("DN-2026-000001");
+
+        settlement.settle("PAY-1", result("success", 1_500_000, "NGN"));
+        settlement.settle("PAY-1", result("success", 1_500_000, "NGN"));
+
+        assertEquals(TransactionStatus.SUCCESS, payment.getStatus());
+        verify(demandNoticeSettlement, times(1)).apply(payment);
+        verifyNoInteractions(workflowService);
     }
 
     private static PaystackTransaction result(String status, long kobo, String currency) {

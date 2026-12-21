@@ -26,7 +26,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -44,7 +43,7 @@ public class PermitRegistryService {
     public static final String NOT_FOUND = "Permit not found";
     static final int MIN_FLAG_REASON = 10;
     static final int MAX_REASON = 500;
-    static final List<String> SERVICES = Arrays.stream(ServiceType.values()).map(Enum::name).toList();
+    static final List<String> SERVICES = ServiceType.applications().stream().map(Enum::name).toList();
 
     private final PermitRecordRepository recordRepository;
     private final PermitFlagRepository flagRepository;

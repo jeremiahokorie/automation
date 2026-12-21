@@ -232,6 +232,7 @@ public class ApplicationWorkflowService {
             case RESEARCH_ETHICS -> inspectionRepository.findFirstByResearchEthicalApprovalIdOrderByIdDesc(id);
             case LANDS_CUSTOMARY -> inspectionRepository.findFirstByCustomaryAllocationApplicationIdOrderByIdDesc(id);
             case LANDS_STATUTORY -> inspectionRepository.findFirstByStatutoryAllocationApplicationIdOrderByIdDesc(id);
+            case DEMAND_NOTICE -> Optional.empty(); // never an application
         };
     }
 

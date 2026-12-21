@@ -88,6 +88,11 @@ public class SecurityUtils {
     public static final String PASSWORD_CHANGE_REQUIRED = "PASSWORD_CHANGE_REQUIRED";
 
     /** For {@code @PreAuthorize} on reports that cover every applicant. */
+    /** Demand notices: staff read with DN_R, and prepare, issue, serve and revise with DN_W. Decisions are super admin only. */
+    public static final String CAN_READ_DEMAND_NOTICES = "hasAnyAuthority('ROLE_SUPERADMIN', 'DN_R', 'DN_W')";
+
+    public static final String CAN_WRITE_DEMAND_NOTICES = "hasAnyAuthority('ROLE_SUPERADMIN', 'DN_W')";
+
     public static final String CAN_VIEW_ALL_REPORTS = "hasAnyAuthority('ROLE_SUPERADMIN', 'REPORT_GEN')";
 
     public static boolean canViewAllReports() {

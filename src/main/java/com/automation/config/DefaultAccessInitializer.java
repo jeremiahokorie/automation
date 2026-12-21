@@ -40,7 +40,7 @@ public class DefaultAccessInitializer implements ApplicationRunner {
     private static final Set<String> OFFICER = Set.of("BUS_REG_R", "BUS_REG_W", "BUS_REG_A", "COO_R", "COO_W", "COO_A",
             "CUST_ALLOC_R", "CUST_ALLOC_W", "CUST_ALLOC_A", "STAT_ALLOC_R", "STAT_ALLOC_W", "STAT_ALLOC_A",
             "ENV_R", "ENV_W", "ENV_A", "GR_R", "GR_W", "GR_A", "INSP_R", "INSP_W", "INSP_A", "MDA_R", "SVC_R", "SVC_W",
-            "DASH_ACCESS", "REPORT_GEN");
+            "DASH_ACCESS", "REPORT_GEN", "DN_R", "DN_W");
 
     /** Everything except managing users, roles and the system, as in migration V2. */
     private static final Predicate<String> SUPER_USER = value -> Set.of("USER_R", "USER_W", "ROLE_R").contains(value)

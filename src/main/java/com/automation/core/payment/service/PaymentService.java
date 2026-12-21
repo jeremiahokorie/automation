@@ -185,7 +185,7 @@ public class PaymentService {
     }
 
     /** Accepts only http(s) pages on an allowed site, so a checkout can't be used to send applicants elsewhere. */
-    String resolveCallbackUrl(String requested) {
+    public String resolveCallbackUrl(String requested) {
         EffectivePaymentSettings settings = paymentSettings.effective();
         if (requested == null || requested.isBlank()) {
             String configured = settings.callbackUrl();
@@ -220,7 +220,7 @@ public class PaymentService {
         }
     }
 
-    static long toKobo(BigDecimal naira) {
+    public static long toKobo(BigDecimal naira) {
         return naira.movePointRight(2).longValueExact();
     }
 

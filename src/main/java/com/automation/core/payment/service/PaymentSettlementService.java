@@ -1,11 +1,13 @@
 package com.automation.core.payment.service;
 
+import com.automation.core.demandnotice.service.DemandNoticeSettlement;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.core.inspection.service.ApplicationWorkflowService;
 import com.automation.core.payment.client.PaystackTransaction;
 import com.automation.core.payment.enums.TransactionStatus;
 import com.automation.core.payment.model.Payment;
 import com.automation.core.payment.repository.PaymentRepository;
+import com.automation.core.tracking.enums.ServiceType;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -21,6 +23,7 @@ public class PaymentSettlementService {
 
     private final PaymentRepository paymentRepository;
     private final ApplicationWorkflowService workflowService;
+    private final DemandNoticeSettlement demandNoticeSettlement;
 
     @Transactional
     public Payment settle(String reference, PaystackTransaction transaction) {
@@ -44,7 +47,9 @@ public class PaymentSettlementService {
                 } else {
                     payment.setStatus(TransactionStatus.SUCCESS);
                     payment.setPaidAt(LocalDateTime.now());
-                    if (!workflowService.confirmPayment(payment.getTrackingReference(), reference)) {
+                    if (payment.getServiceType() == ServiceType.DEMAND_NOTICE) {
+                        demandNoticeSettlement.apply(payment);
+                    } else if (!workflowService.confirmPayment(payment.getTrackingReference(), reference)) {
                         log.warn("Payment {} is a duplicate for already paid application {}; a refund is due",
                                 reference, payment.getTrackingReference());
                     }

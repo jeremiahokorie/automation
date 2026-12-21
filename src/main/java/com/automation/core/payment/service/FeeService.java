@@ -8,7 +8,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,7 +25,7 @@ public class FeeService {
     }
 
     public List<FeeResponse> getFees() {
-        return Arrays.stream(ServiceType.values())
+        return ServiceType.applications().stream()
                 .map(type -> new FeeResponse(type, type.getLabel(), findFee(type).orElse(null), CURRENCY))
                 .toList();
     }

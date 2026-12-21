@@ -1,0 +1,27 @@
+package com.automation.core.demandnotice.enums;
+
+/** Audit trail entries. Append only. */
+public enum DemandNoticeAction {
+    CREATED,
+    UPDATED,
+    SUBMITTED,
+    APPROVED,
+    REJECTED,
+    ISSUED,
+    SERVED,
+    PAYMENT_RECEIVED,
+    REMINDER_SENT,
+    FINAL_NOTICE_SENT,
+    ENFORCEMENT_AUTHORISED,
+    OBJECTION_FILED,
+    OBJECTION_UPHELD,
+    OBJECTION_DISMISSED,
+    ADJUSTMENT_REQUESTED,
+    ADJUSTMENT_APPROVED,
+    ADJUSTMENT_REJECTED,
+    ADJUSTMENT_WITHDRAWN,
+    CANCELLED,
+    REVISION_CREATED,
+    SUPERSEDED,
+    SETTLED
+}

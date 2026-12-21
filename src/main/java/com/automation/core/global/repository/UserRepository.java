@@ -18,6 +18,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findAll(Pageable pageable);
     Optional<User> findByEmail(String email);
     Optional<User> findByAbsin(String absin);
+
+    /** Payer lookup for demand notices: part of the name or email, or the exact ABSIN, phone number or NIN. */
+    @Query("""
+            SELECT u FROM User u
+            WHERE LOWER(u.email) LIKE :pattern
+               OR LOWER(CONCAT(COALESCE(u.firstName, ''), ' ', COALESCE(u.lastName, ''))) LIKE :pattern
+               OR u.absin = :exact OR u.phoneNumber = :exact OR u.nin = :exact
+            ORDER BY u.firstName, u.lastName
+            """)
+    List<User> searchPayers(String pattern, String exact, org.springframework.data.domain.Pageable pageable);
     User findByemail(String email);
     List<User> findAllByOrderByCreatedAtDesc();
 

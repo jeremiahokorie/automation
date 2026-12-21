@@ -4,6 +4,7 @@ import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 
 import java.util.Arrays;
+import java.util.List;
 
 /**
  * Applications that go through payment, inspection and approval.
@@ -21,9 +22,16 @@ public enum ServiceType {
     HEALTH_FACILITY_REG("Health Facility Registration"),
     RESEARCH_ETHICS("Research Ethical Approval"),
     LANDS_CUSTOMARY("Customary Land Allocation"),
-    LANDS_STATUTORY("Statutory Land Allocation");
+    LANDS_STATUTORY("Statutory Land Allocation"),
+    /** Payment of a demand notice. Not an application: it has no fee, tracking record or permit. */
+    DEMAND_NOTICE("Demand Notice");
 
     private final String label;
+
+    /** The application services: everything but DEMAND_NOTICE. */
+    public static List<ServiceType> applications() {
+        return Arrays.stream(values()).filter(type -> type != DEMAND_NOTICE).toList();
+    }
 
     public static boolean isKnown(String serviceId) {
         return Arrays.stream(values()).anyMatch(type -> type.name().equals(serviceId));

@@ -126,6 +126,23 @@ public class NotificationService {
         emailService.sendEmail(model);
     }
 
+    @Async
+    @EventListener(condition = "#event.type eq 'demand-notice'")
+    public void sendDemandNoticeEmail(EmailNotificationEvent event) {
+        Map<String, String> mailInfo = event.getMessage();
+        MailModel model = new MailModel();
+        model.setFrom(emailFrom);
+        model.setSubject(mailInfo.get("subject"));
+        model.setUseTemplate(true);
+        model.setTemplateName("demandNotice.ftl");
+        model.setTo(new String[]{mailInfo.get("recipient")});
+        // demandNotice.ftl uses every key DemandNoticeNotifier.send sets
+        Map<String, String> mailMap = new HashMap<>(mailInfo);
+        mailMap.put("portalUrl", portalUrl);
+        model.setMessageMap(mailMap);
+        emailService.sendEmail(model);
+    }
+
 //    @Async
 //    @EventListener()
 //    public void smsNotificationHandler(SmsNotificationEvent event) {
