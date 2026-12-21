@@ -41,6 +41,9 @@ public interface LandApplicationService {
 
     LandSubmissionResponse saveFormRequest(CustomaryAllocationRequest formRequest);
 
+    /** A customary application's document, for its applicant or staff who see everyone's applications. */
+    com.automation.core.lands.model.LandDocument getCustomaryDocument(Long formId, String fieldName);
+
     void uploadFilesCustomary(Long formId, MultipartFile passportPhoto, MultipartFile taxClearance, MultipartFile affidavit, MultipartFile communityConsentLetter, MultipartFile developmentSketch) throws IOException;
 
     LandSubmissionResponse saveStatutoryFormRequest(StatutoryApplicationRequest formRequest);

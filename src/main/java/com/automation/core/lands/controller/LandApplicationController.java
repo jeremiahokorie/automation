@@ -17,6 +17,9 @@ import io.swagger.annotations.ApiResponse;
 import io.swagger.annotations.ApiResponses;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import com.automation.core.lands.model.LandDocument;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -25,6 +28,7 @@ import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -40,10 +44,14 @@ public class LandApplicationController {
     @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'CUST_ALLOC_W')")
     @Operation(
             summary = "Submit customary land application with files",
-            description = "Unified endpoint to submit customary application data and required documents in a single request.")
+            description = "Unified endpoint to submit customary application data and required documents in a single request. "
+                    + "Send the form as a JSON part named data, and each document (PDF, JPG or PNG, 1 MB or smaller) as a part "
+                    + "named passportPhoto, taxClearance, affidavit, communityConsentLetter or developmentSketch.")
     public ResponseEntity<?> submitCustomary(
             @RequestPart("data") CustomaryAllocationRequest request,
-            @RequestPart(value = "files", required = false) Map<String, MultipartFile> files
+            // Every file part, keyed by its name: passportPhoto, taxClearance, affidavit, communityConsentLetter,
+            // developmentSketch. (@RequestPart cannot bind a Map, so files sent that way never arrived.)
+            @RequestParam Map<String, MultipartFile> files
     ) throws IOException {
         LandSubmissionResponse result = landApplicationService.submitCustomaryApplication(request, files);
         return ResponseEntity.ok(Map.of("message", "Application submitted successfully",
@@ -78,6 +86,21 @@ public class LandApplicationController {
     ) throws IOException {
         landApplicationService.uploadFilesCustomary(formId, passportPhoto, taxClearance, affidavit, communityConsentLetter, developmentSketch);
         return ResponseEntity.ok("Files uploaded successfully");
+    }
+
+    @GetMapping("/customary/{formId}/documents/{fieldName}")
+    @Operation(summary = "Open a document of a customary land application",
+            description = "For the applicant, and for staff who see everyone's applications. The URL is the one stored "
+                    + "on the application (passportPhoto, taxClearance, ...).")
+    public ResponseEntity<byte[]> getCustomaryDocument(@PathVariable Long formId, @PathVariable String fieldName) {
+        LandDocument document = landApplicationService.getCustomaryDocument(formId, fieldName);
+        String fileName = document.getFileName() != null ? document.getFileName() : document.getFieldName();
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(document.getContentType()))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(fileName, StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(document.getContent());
     }
 
     @GetMapping("/all-customary-allocations")

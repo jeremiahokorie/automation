@@ -68,7 +68,7 @@ Accounts created by a super admin have `mustChangePassword` set: `CustomUserDeta
 
 ### File storage
 
-Two mechanisms exist: `FileStorageUtil` writes to the local `uploads/` directory (`commerce`, `basepa`), while `lands` uses `StorageService`, with the implementation chosen by `@Qualifier`. The active `CloudStorageService` is not a bucket: it commits each uploaded file through the GitHub contents API to the repo and branch in the `github.*` properties, currently `feature-update`, the deploy branch.
+`FileStorageUtil` writes generated permit PDFs to the local `uploads/` directory. Customary land documents are stored in the database (`land_document`, via `LandDocumentService`) and served at `/api/land/customary/{formId}/documents/{field}`. The CofO, statutory allocation and ground rent uploads write to `/opt/uploads/...` on local disk. The statutory application methods still use `StorageService` (`CloudStorageService`), but their endpoints are commented out. `CloudStorageService` is not a bucket: it commits each file through the GitHub contents API to `feature-update`, the deploy branch of a public repo. Don't use it for new uploads.
 
 ### Database
 

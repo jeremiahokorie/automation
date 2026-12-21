@@ -8,7 +8,9 @@ import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
 import com.automation.core.commerce.dto.response.BusinessSummaryResponse;
 import com.automation.core.commerce.dto.response.LandApplicationSummaryResponse;
 import com.automation.util.SecurityUtils;
+import com.automation.core.global.exception.ApiException;
 import com.automation.core.global.exception.ResourceNotFoundException;
+import org.springframework.http.HttpStatus;
 import com.automation.core.global.model.User;
 import com.automation.core.global.repository.UserRepository;
 import com.automation.core.tracking.enums.ActionType;
@@ -21,6 +23,7 @@ import com.automation.core.lands.dto.response.CustomaryAllocationResponse;
 import com.automation.core.lands.dto.response.LandApplicationResponse;
 import com.automation.core.lands.dto.response.StatutoryApplicationResponse;
 import com.automation.core.lands.model.CustomaryAllocationApplication;
+import com.automation.core.lands.model.LandDocument;
 import com.automation.core.lands.model.LandApplication;
 import com.automation.core.lands.model.StatutoryAllocation;
 import com.automation.core.lands.model.StatutoryAllocationApplication;
@@ -61,6 +64,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     private final UserRepository userRepository;
     private final ApplicationWorkflowService workflowService;
     private final StatutoryAllocationRepository statutoryAllocationRepositoryAlloc;
+    private final LandDocumentService landDocuments;
 
     public LandApplicationServiceImpl(
             LandApplicationRepository landApplicationRepository,
@@ -69,7 +73,8 @@ public class LandApplicationServiceImpl implements LandApplicationService {
             CustomaryAllocationRepository customaryAllocationRepository,
             UserRepository userRepository,
             ApplicationWorkflowService workflowService,
-            StatutoryAllocationRepository statutoryAllocationRepositoryAlloc) {
+            StatutoryAllocationRepository statutoryAllocationRepositoryAlloc,
+            LandDocumentService landDocuments) {
 
         this.landApplicationRepository = landApplicationRepository;
         this.statutoryApplicationRepository = statutoryApplicationRepository;
@@ -79,6 +84,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         this.workflowService = workflowService;
         this.statutoryAllocationRepositoryAlloc =
                 statutoryAllocationRepositoryAlloc;
+        this.landDocuments = landDocuments;
     }
 
     private static final Map<String, String> REQUIRED_DOCUMENTS = new HashMap<>() {{
@@ -102,6 +108,9 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     @Override
     @Transactional
     public LandSubmissionResponse submitCustomaryApplication(CustomaryAllocationRequest request, Map<String, MultipartFile> files) throws IOException {
+        // Refuse a bad or unknown file before anything is saved
+        List<CheckedDocument> checked = checkCustomaryFiles(files);
+
         CustomaryAllocationApplication entity = new CustomaryAllocationApplication();
         entity.setFirstName(request.getFirstName());
         entity.setLastName(request.getLastName());
@@ -127,22 +136,9 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         entity = customaryAllocationRepository.save(entity);
 
         Map<String, String> uploadResults = new HashMap<>();
-        if (files != null) {
-            for (Map.Entry<String, MultipartFile> entry : files.entrySet()) {
-                String fieldName = entry.getKey();
-                MultipartFile file = entry.getValue();
-                if (file != null && !file.isEmpty()) {
-                    String url = storageService.store(file, entity.getId(), fieldName);
-                    uploadResults.put(fieldName, "Uploaded Successfully");
-                    switch (fieldName) {
-                        case "passportPhoto", "passport_photos" -> entity.setPassportPhoto(url);
-                        case "taxClearance", "tax_clearances" -> entity.setTaxClearance(url);
-                        case "affidavit", "affidavits" -> entity.setAffidavit(url);
-                        case "communityConsentLetter", "community_consent_letters" -> entity.setCommunityConsentLetter(url);
-                        case "developmentSketch", "development_sketches" -> entity.setDevelopmentSketch(url);
-                    }
-                }
-            }
+        for (CheckedDocument document : checked) {
+            landDocuments.storeCustomary(entity, document.field(), document.file(), document.checked());
+            uploadResults.put(document.sentAs(), "Uploaded Successfully");
         }
         customaryAllocationRepository.save(entity);
 
@@ -396,6 +392,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     }
 
     @Override
+    @Transactional
     public void uploadFilesCustomary(Long id,
                                     MultipartFile passportPhoto,
                                     MultipartFile taxClearance,
@@ -404,29 +401,60 @@ public class LandApplicationServiceImpl implements LandApplicationService {
                                     MultipartFile developmentSketch
                             ) throws IOException {
         CustomaryAllocationApplication entity = customaryAllocationRepository.findById(id)
-                .orElseThrow(() -> new NoSuchElementException("Form id not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Form id not found"));
         if (!SecurityUtils.canViewAllApplications() && (entity.getCreatedBy() == null
                 || !SecurityUtils.getCurrentUserEmail().equalsIgnoreCase(entity.getCreatedBy().getEmail()))) {
             throw new org.springframework.security.access.AccessDeniedException("You can only add files to your own application");
         }
 
-        if (passportPhoto != null && !passportPhoto.isEmpty()) {
-            String path = storageService.store(passportPhoto, id, "passportPhoto");
-            entity.setPassportPhoto(path);
-        }
-        if (taxClearance != null && !taxClearance.isEmpty()) {
-            entity.setTaxClearance(storageService.store(taxClearance, id, "taxClearance"));
-        }
-        if (affidavit != null && !affidavit.isEmpty()) {
-            entity.setAffidavit(storageService.store(affidavit, id, "affidavit"));
-        }
-        if (communityConsentLetter != null && !communityConsentLetter.isEmpty()) {
-            entity.setCommunityConsentLetter(storageService.store(communityConsentLetter, id, "communityConsentLetter"));
-        }
-        if (developmentSketch != null && !developmentSketch.isEmpty()) {
-            entity.setDevelopmentSketch(storageService.store(developmentSketch, id, "developmentSketch"));
+        Map<String, MultipartFile> files = new LinkedHashMap<>();
+        files.put("passportPhoto", passportPhoto);
+        files.put("taxClearance", taxClearance);
+        files.put("affidavit", affidavit);
+        files.put("communityConsentLetter", communityConsentLetter);
+        files.put("developmentSketch", developmentSketch);
+        for (CheckedDocument document : checkCustomaryFiles(files)) {
+            landDocuments.storeCustomary(entity, document.field(), document.file(), document.checked());
         }
         customaryAllocationRepository.save(entity);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public LandDocument getCustomaryDocument(Long formId, String fieldName) {
+        CustomaryAllocationApplication entity = customaryAllocationRepository.findById(formId)
+                .orElseThrow(() -> new ResourceNotFoundException("Application not found"));
+        return landDocuments.customaryDocument(entity, fieldName);
+    }
+
+    private record CheckedDocument(String sentAs, LandDocumentService.CustomaryField field, MultipartFile file,
+                                   LandDocumentService.Checked checked) {
+    }
+
+    /**
+     * The customary documents in a request, each checked. Empty parts are skipped; "data" is the application form
+     * (a browser may send it as a file named "blob"); any other unknown part is refused.
+     */
+    private List<CheckedDocument> checkCustomaryFiles(Map<String, MultipartFile> files) {
+        List<CheckedDocument> checked = new ArrayList<>();
+        if (files == null) {
+            return checked;
+        }
+        Set<String> seen = new HashSet<>();
+        for (Map.Entry<String, MultipartFile> entry : files.entrySet()) {
+            String name = entry.getKey();
+            MultipartFile file = entry.getValue();
+            if ("data".equals(name) || file == null || file.isEmpty()) {
+                continue;
+            }
+            LandDocumentService.CustomaryField field = LandDocumentService.customaryField(name)
+                    .orElseThrow(() -> LandDocumentService.unknownCustomaryField(name));
+            if (!seen.add(field.name())) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, field.label() + " was sent twice.");
+            }
+            checked.add(new CheckedDocument(name, field, file, landDocuments.check(field, file)));
+        }
+        return checked;
     }
 
     @Override
