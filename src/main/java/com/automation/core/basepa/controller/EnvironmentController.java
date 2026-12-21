@@ -1,6 +1,5 @@
 package com.automation.core.basepa.controller;
 
-import com.automation.util.FileStorageUtil;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.request.EnvironmentRequest;
 import com.automation.core.basepa.dto.request.PermitRenewRequest;
@@ -34,7 +33,6 @@ import java.util.List;
 @RequestMapping("/api/environment")
 @RequiredArgsConstructor
 public class EnvironmentController {
-    private final FileStorageUtil fileStorageUtil;
     private final EnvironmentService environmentService;
 
     @PostMapping("/apply")
@@ -156,10 +154,9 @@ public class EnvironmentController {
     @ApiOperation(value = "download environment permit",
             notes = "This endpoint allows downloading the approved environmental permit")
     public ResponseEntity<Resource> downloadPermit(@PathVariable Long id) {
-        String permitUrl = environmentService.getPermitUrl(id);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"permit.pdf\"")
-                .body(fileStorageUtil.load(permitUrl));
+                .body(environmentService.getPermit(id));
     }
 }

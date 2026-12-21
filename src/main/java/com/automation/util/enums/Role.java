@@ -6,5 +6,6 @@ public enum Role {
     SUPERADMIN,
     COMMISSIONER,
     OFFICER,
-    MAINTAINER
+    MAINTAINER,
+    GLOBAL_ADMIN,
 }

@@ -38,6 +38,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -308,22 +309,17 @@ public class EnvironmentServiceImpl implements EnvironmentService {
     }
 
     @Override
-    public String getPermitUrl(Long id) {
+    @Transactional(readOnly = true)
+    public Resource getPermit(Long id) {
         EnvironmentApplication permit = environmentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Permit not found for the given ID"));
+        User user = getCurrentUser();
         User owner = permit.getCreatedBy();
-        if (!SecurityUtils.canViewAllApplications() && (owner == null || !owner.getId().equals(getCurrentUser().getId()))) {
+        if (!SecurityUtils.canViewAllApplications() && (owner == null || !owner.getId().equals(user.getId()))) {
             throw new AccessDeniedException("You can only download your own permits");
         }
-
-        if (permit.getStatus() != Status.APPROVED) {
-            throw new ResourceNotFoundException("Permit is not available because the application status is " + permit.getStatus());
-        }
-
-        if (permit.getPermitUrl() == null) {
-            throw new ResourceNotFoundException("Permit PDF has not been generated yet");
-        }
-        log.info("Permit URL for ID {}: {}", id, permit.getPermitUrl());
-        return permit.getPermitUrl();
+        // Same rules as GET /api/tracking/{trackingReference}/permit, for the newest permit or renewal
+        return workflowService.getLatestPermit(ServiceType.BASEPA_ENV, ServiceType.BASEPA_ENV_RENEWAL,
+                permit.getId(), permit.getStatus() == Status.APPROVED ? permit.getPermitUrl() : null, user);
     }
 }

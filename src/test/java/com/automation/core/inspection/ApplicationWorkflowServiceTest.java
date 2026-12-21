@@ -14,6 +14,7 @@ import com.automation.core.permit.service.PermitRegistryService;
 import com.automation.util.PermitUtil;
 import org.springframework.core.io.ByteArrayResource;
 import com.automation.core.tracking.enums.ApplicationStatus;
+import com.automation.core.tracking.enums.ServiceType;
 import com.automation.core.tracking.model.ApplicationTracking;
 import com.automation.core.tracking.model.ApplicationTrackingHistory;
 import com.automation.core.tracking.repository.ApplicationTrackingHistoryRepository;
@@ -39,6 +40,7 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -203,6 +205,62 @@ class ApplicationWorkflowServiceTest {
         when(fileStorageUtil.find("/uploads/p.pdf")).thenReturn(Optional.of(stored));
 
         assertSame(stored, workflow.getPermit("TRK-1", owner));
+    }
+
+    // --- old per-service download endpoints (GET /business/{n}/permit, /api/environment/{id}/permit) ---
+
+    @Test
+    void latestPermitOfARenewedBusinessFollowsTheTrackingRules() {
+        loginAs("ROLE_USER");
+        User owner = new User();
+        ApplicationTracking renewal = ApplicationTracking.builder().id(6L).trackingReference("TRK-RENEW")
+                .serviceId("COMMERCE_BUSINESS_RENEWAL").applicationId(9L).permitStatus(PermitStatus.REVOKED).build();
+        when(trackingRepository.findFirstByServiceIdInAndApplicationIdAndCurrentStatusOrderByCreatedAtDesc(
+                List.of("COMMERCE_BUSINESS", "COMMERCE_BUSINESS_RENEWAL"), 9L, ApplicationStatus.APPROVED))
+                .thenReturn(Optional.of(renewal));
+        when(trackingService.getApprovedApplication("TRK-RENEW", owner)).thenReturn(renewal);
+
+        AccessDeniedException e = assertThrows(AccessDeniedException.class, () -> workflow.getLatestPermit(
+                ServiceType.COMMERCE_BUSINESS, ServiceType.COMMERCE_BUSINESS_RENEWAL, 9L, "/uploads/old.pdf", owner));
+        assertEquals("This permit has been revoked", e.getMessage());
+        // The stored file of the original registration is not served instead
+        verifyNoInteractions(fileStorageUtil);
+    }
+
+    @Test
+    void latestActivePermitIsServedFromItsTrackingRecord() {
+        loginAs("ROLE_USER");
+        User owner = new User();
+        ByteArrayResource stored = new ByteArrayResource(new byte[]{1});
+        ApplicationTracking tracking = ApplicationTracking.builder().id(5L).trackingReference("TRK-ENV")
+                .serviceId("BASEPA_ENV").applicationId(3L).permitUrl("/uploads/env.pdf").build();
+        when(trackingRepository.findFirstByServiceIdInAndApplicationIdAndCurrentStatusOrderByCreatedAtDesc(
+                List.of("BASEPA_ENV", "BASEPA_ENV_RENEWAL"), 3L, ApplicationStatus.APPROVED)).thenReturn(Optional.of(tracking));
+        when(trackingService.getApprovedApplication("TRK-ENV", owner)).thenReturn(tracking);
+        when(fileStorageUtil.find("/uploads/env.pdf")).thenReturn(Optional.of(stored));
+
+        assertSame(stored, workflow.getLatestPermit(ServiceType.BASEPA_ENV, ServiceType.BASEPA_ENV_RENEWAL, 3L, null, owner));
+    }
+
+    @Test
+    void approvalFromBeforeTrackingIsServedFromItsStoredFile() {
+        ByteArrayResource stored = new ByteArrayResource(new byte[]{1});
+        when(trackingRepository.findFirstByServiceIdInAndApplicationIdAndCurrentStatusOrderByCreatedAtDesc(any(), any(), any()))
+                .thenReturn(Optional.empty());
+        when(fileStorageUtil.load("/uploads/legacy.pdf")).thenReturn(stored);
+
+        assertSame(stored, workflow.getLatestPermit(ServiceType.BASEPA_ENV, ServiceType.BASEPA_ENV_RENEWAL, 3L,
+                "/uploads/legacy.pdf", new User()));
+    }
+
+    @Test
+    void noApprovedPermitIsNotFound() {
+        when(trackingRepository.findFirstByServiceIdInAndApplicationIdAndCurrentStatusOrderByCreatedAtDesc(any(), any(), any()))
+                .thenReturn(Optional.empty());
+
+        assertThrows(com.automation.core.global.exception.ResourceNotFoundException.class, () -> workflow.getLatestPermit(
+                ServiceType.COMMERCE_BUSINESS, ServiceType.COMMERCE_BUSINESS_RENEWAL, 9L, null, new User()));
+        verifyNoInteractions(fileStorageUtil);
     }
 
     private static Inspection inspection(PaymentStatus payment, Status status) {

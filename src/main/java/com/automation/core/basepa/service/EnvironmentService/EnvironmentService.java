@@ -27,5 +27,6 @@ public interface EnvironmentService {
 
     Page<EnvironmentResponse> getPaginatedPermits(int offset, int pageSize);
 
-    String getPermitUrl(Long id);
+    /** The newest permit (first issue or renewal), with the tracking permit rules. */
+    org.springframework.core.io.Resource getPermit(Long id);
 }

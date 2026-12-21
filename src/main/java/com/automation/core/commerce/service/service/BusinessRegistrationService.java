@@ -30,5 +30,6 @@ public interface BusinessRegistrationService {
 
     Page<BusinessRegistrationResponse> getPaginatedBusinesses(int offset, int pageSize);
 
-    String getPermitUrl(String businessNumber);
+    /** The newest permit of a business (registration or renewal), with the tracking permit rules. */
+    org.springframework.core.io.Resource getPermit(String businessNumber);
 }

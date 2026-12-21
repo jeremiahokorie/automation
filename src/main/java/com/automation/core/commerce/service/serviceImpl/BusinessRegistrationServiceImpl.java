@@ -41,6 +41,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
@@ -348,16 +349,20 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     }
 
     @Override
-    public String getPermitUrl(String businessNumber) {
+    @Transactional(readOnly = true)
+    public Resource getPermit(String businessNumber) {
         BusinessRegistration registration = businessRepository.findBybusinessNumber(businessNumber);
-        if (registration == null || registration.getPermitUrl() == null) {
+        if (registration == null) {
             throw new ResourceNotFoundException("Permit not found for the given business number");
         }
+        User user = getCurrentUser();
         User owner = registration.getCreatedBy();
-        if (!SecurityUtils.canViewAllApplications() && (owner == null || !owner.getId().equals(getCurrentUser().getId()))) {
+        if (!SecurityUtils.canViewAllApplications() && (owner == null || !owner.getId().equals(user.getId()))) {
             throw new AccessDeniedException("You can only download your own permits");
         }
-        return registration.getPermitUrl();
+        // Same rules as GET /api/tracking/{trackingReference}/permit, for the newest registration or renewal
+        return workflowService.getLatestPermit(ServiceType.COMMERCE_BUSINESS, ServiceType.COMMERCE_BUSINESS_RENEWAL,
+                registration.getId(), registration.getStatus() == Status.APPROVED ? registration.getPermitUrl() : null, user);
     }
 }
 

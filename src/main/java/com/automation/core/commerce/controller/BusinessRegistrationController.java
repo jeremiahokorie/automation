@@ -1,7 +1,6 @@
 package com.automation.core.commerce.controller;
 
 import com.automation.util.SecurityUtils;
-import com.automation.util.FileStorageUtil;
 import com.automation.core.commerce.dto.request.ApprovalandRejectRequest;
 import com.automation.core.commerce.dto.request.BusinessRegistrationRequest;
 import com.automation.core.commerce.dto.request.BusinessRenewalRequest;
@@ -39,7 +38,6 @@ import java.util.List;
 @RequestMapping("/business")
 @RequiredArgsConstructor
 public class BusinessRegistrationController {
-    private final FileStorageUtil fileStorageUtil;
     private final BusinessRegistrationService businessRegistrationService;
     private final BusinessTypeService businessTypeService;
 
@@ -260,10 +258,9 @@ public class BusinessRegistrationController {
     @ApiOperation(value = "download business permit",
             notes = "This endpoint allows downloading the approved business premises permit")
     public ResponseEntity<Resource> downloadPermit(@PathVariable String businessNumber) {
-        String permitUrl = businessRegistrationService.getPermitUrl(businessNumber);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"permit.pdf\"")
-                .body(fileStorageUtil.load(permitUrl));
+                .body(businessRegistrationService.getPermit(businessNumber));
     }
 }

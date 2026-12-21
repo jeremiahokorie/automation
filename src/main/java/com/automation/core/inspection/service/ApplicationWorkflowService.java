@@ -45,6 +45,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -180,6 +181,26 @@ public class ApplicationWorkflowService {
             log.warn("Could not mark permit {} as {}; serving it unmarked", trackingReference, status, e);
             return permit;
         }
+    }
+
+    /**
+     * The newest permit of an application, first issue or renewal, with the same checks as {@link #getPermit}:
+     * suspended and revoked permits are refused to applicants and stamped for staff, and a lost PDF is rebuilt.
+     * Approvals from before tracking have no tracking record; for them the stored file is served.
+     *
+     * @param legacyPermitUrl the application's stored permit, or null if it is not approved
+     */
+    @Transactional(readOnly = true)
+    public Resource getLatestPermit(ServiceType type, ServiceType renewal, Long applicationId, String legacyPermitUrl, User user) {
+        return trackingRepository.findFirstByServiceIdInAndApplicationIdAndCurrentStatusOrderByCreatedAtDesc(
+                        List.of(type.name(), renewal.name()), applicationId, ApplicationStatus.APPROVED)
+                .map(tracking -> getPermit(tracking.getTrackingReference(), user))
+                .orElseGet(() -> {
+                    if (legacyPermitUrl == null) {
+                        throw new ResourceNotFoundException("No permit has been issued for this application yet");
+                    }
+                    return fileStorageUtil.load(legacyPermitUrl);
+                });
     }
 
     private Resource rebuildPermit(ApplicationTracking tracking) {
