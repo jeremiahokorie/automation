@@ -9,7 +9,11 @@ import com.automation.core.commerce.dto.response.ApprovalandRejectResponse;
 import com.automation.core.commerce.dto.response.BusinessRegistrationResponse;
 import com.automation.core.global.dto.response.AppResponse;
 import com.automation.core.inspection.dto.request.InspectionRequest;
+import com.automation.core.inspection.dto.request.OverrideRequest;
 import com.automation.core.inspection.dto.request.StatusUpdateDto;
+import com.automation.core.inspection.dto.response.PendingApprovalSummary;
+import com.automation.config.OverrideDeniedHandler;
+import org.springframework.security.authorization.method.HandleAuthorizationDenied;
 import com.automation.core.inspection.dto.response.InspectionResponse;
 import com.automation.core.inspection.service.InspectionService.InspectionService;
 import com.automation.util.constant.AppConstant;
@@ -105,4 +109,41 @@ public class InspectionController {
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = OverrideDeniedHandler.class)
+    @GetMapping("/pending-approval")
+    @ApiOperation(value = "applications pending approval",
+            notes = "Paid applications not yet decided, longest waiting first. waitingOn is OFFICER, SUPERADMIN or empty for both.")
+    public ResponseEntity<AppResponse<Page<InspectionResponse>>> getPendingApproval(
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) String waitingOn) {
+        Page<InspectionResponse> pages = inspectionService.getPendingApproval(page, size, waitingOn);
+        return ResponseEntity.ok(AppResponse.<Page<InspectionResponse>>builder()
+                .message(AppConstant.ApiResponseMessage.GET)
+                .status(HttpStatus.OK.value()).data(pages).error("").build());
+    }
+
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = OverrideDeniedHandler.class)
+    @GetMapping("/pending-approval/summary")
+    @ApiOperation(value = "how many applications are pending approval",
+            notes = "The total, and how many are waiting on an officer and on a super admin")
+    public ResponseEntity<AppResponse<PendingApprovalSummary>> getPendingApprovalSummary() {
+        return ResponseEntity.ok(AppResponse.<PendingApprovalSummary>builder()
+                .message(AppConstant.ApiResponseMessage.GET)
+                .status(HttpStatus.OK.value()).data(inspectionService.getPendingApprovalSummary()).error("").build());
+    }
+
+    @PreAuthorize(SecurityUtils.IS_GLOBAL_ADMIN)
+    @HandleAuthorizationDenied(handlerClass = OverrideDeniedHandler.class)
+    @PostMapping("/{id}/override")
+    @ApiOperation(value = "override a pending application",
+            notes = "A global admin approves or rejects a paid, undecided application in one step, with a reason")
+    public ResponseEntity<AppResponse<InspectionResponse>> override(@PathVariable Long id, @RequestBody OverrideRequest request) {
+        InspectionResponse inspection = inspectionService.override(id, request);
+        return ResponseEntity.ok(AppResponse.<InspectionResponse>builder()
+                .message(AppConstant.ApiResponseMessage.UPDATE)
+                .status(HttpStatus.OK.value()).data(inspection).build());
+    }
 }

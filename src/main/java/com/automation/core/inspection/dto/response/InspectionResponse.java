@@ -33,4 +33,12 @@ public class InspectionResponse {
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
+    /** When the application reached its current stage; null on applications made before it was recorded. */
+    private LocalDateTime stageEnteredAt;
+
+    /** True when a global admin decided it by override. */
+    private boolean overridden;
+    private LocalDateTime overriddenAt;
+    private String overriddenBy;
+    private String overrideReason;
 }

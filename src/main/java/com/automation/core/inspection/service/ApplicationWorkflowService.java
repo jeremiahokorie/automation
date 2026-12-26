@@ -97,7 +97,9 @@ public class ApplicationWorkflowService {
         inspection.setAssignedTo(null);
         inspection.setNotes(null);
         inspection.setDescription(declaration.getDescription());
-        inspection.setCreatedAt(LocalDateTime.now());
+        LocalDateTime now = LocalDateTime.now();
+        inspection.setCreatedAt(now);
+        inspection.setStageEnteredAt(now);
         inspectionRepository.save(inspection);
 
         notificationService.sendApplicationSubmittedEmail(
@@ -122,6 +124,8 @@ public class ApplicationWorkflowService {
 
         Inspection inspection = inspectionRepository.findByTrackingReference(trackingReference).orElseThrow();
         inspection.setPaymentStatus(PaymentStatus.PAID);
+        // Now pending approval: the wait is measured from payment, not submission
+        inspection.setStageEnteredAt(LocalDateTime.now());
         markApplicationPaid(inspection);
         return true;
     }
@@ -141,10 +145,63 @@ public class ApplicationWorkflowService {
             }
         }
 
+        decide(inspection, newStatus, officer, comment, newStatus.name());
+    }
+
+    /**
+     * A global admin decides a pending application in one step, skipping the officer review. Everything else is
+     * as for a normal decision: the permit, the application record, tracking, the permit registry and the email.
+     *
+     * @param decision APPROVED or REJECTED
+     * @param admin    the global admin's display name
+     */
+    @Transactional
+    public void override(Inspection inspection, Status decision, String admin, String reason) {
+        SecurityUtils.requireGlobalAdmin(SecurityUtils.OVERRIDE_DENIED);
+        if (decision != Status.APPROVED && decision != Status.REJECTED) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The decision must be APPROVED or REJECTED");
+        }
+        String why = checkOverrideReason(reason);
+        if (!PendingApproval.isPaid(inspection)) {
+            throw new ApiException(HttpStatus.PAYMENT_REQUIRED,
+                    "This request has not been paid for, so it cannot be authorised or overridden");
+        }
+        if (!PendingApproval.isPendingApproval(inspection)) {
+            throw new ApiException(HttpStatus.CONFLICT, "This application has already been decided");
+        }
+
+        Status before = inspection.getStatus();
+        String comment = "Override: " + why;
+        inspection.setOverriddenAt(LocalDateTime.now());
+        inspection.setOverriddenBy(admin);
+        inspection.setOverrideReason(why);
+        decide(inspection, decision, admin, comment, "OVERRIDE_" + decision.name());
+        log.info("{} overrode application {} ({}) from {} to {}", admin, inspection.getId(),
+                inspection.getTrackingReference(), before, decision);
+    }
+
+    private static String checkOverrideReason(String reason) {
+        String why = reason == null ? "" : reason.strip();
+        if (why.isEmpty()) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Give the reason for overriding");
+        }
+        if (why.length() < 10) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Give the reason for overriding in at least 10 characters");
+        }
+        if (why.length() > 500) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "The reason must be 500 characters or fewer");
+        }
+        return why;
+    }
+
+    /** Applies a decision once its rules are checked; {@code stage} is the tracking history entry's stage. */
+    private void decide(Inspection inspection, Status newStatus, String officer, String comment, String stage) {
+        LocalDateTime now = LocalDateTime.now();
         inspection.setStatus(newStatus);
         inspection.setNotes(comment);
         inspection.setAssignedTo(officer);
-        inspection.setUpdatedAt(LocalDateTime.now());
+        inspection.setUpdatedAt(now);
+        inspection.setStageEnteredAt(now);
 
         String permitUrl = newStatus == Status.APPROVED ? issuePermit(inspection) : null;
         updateApplication(inspection, newStatus, comment, permitUrl);
@@ -155,7 +212,7 @@ public class ApplicationWorkflowService {
                 tracking.setPermitUrl(permitUrl);
             }
             trackingService.updateStatus(tracking.getTrackingReference(), toTrackingStatus(newStatus),
-                    newStatus.name(), officer, comment);
+                    stage, officer, comment);
             if (newStatus == Status.APPROVED) {
                 permitRegistry.recordIssued(tracking);
                 notificationService.sendPermitEmail(tracking.getUser().getEmail(), inspection.getApplicantName(),

@@ -52,6 +52,16 @@ public class Inspection {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
 
+    /** When the application reached its current stage: opened, paid or its last status change. Null on older records. */
+    private LocalDateTime stageEnteredAt;
+
+    /** Set when a global admin decided the application by override; null otherwise. */
+    private LocalDateTime overriddenAt;
+    /** Display name of the global admin who overrode. */
+    private String overriddenBy;
+    @Column(length = 500)
+    private String overrideReason;
+
     /** Officers cannot process an UNPAID application. Null on records created before online payment existed. */
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)

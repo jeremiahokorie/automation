@@ -57,6 +57,8 @@ public class SecurityUtils {
 
     public static final String TOP_USER_DENIED = "Only a global admin can change or delete a global admin or super admin account";
 
+    public static final String OVERRIDE_DENIED = "Only a global admin can see or override applications pending approval";
+
     public static boolean isGlobalAdmin() {
         return hasAny("ROLE_GLOBALADMIN");
     }
