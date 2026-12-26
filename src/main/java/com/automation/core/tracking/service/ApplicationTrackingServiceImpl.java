@@ -259,12 +259,6 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
     }
 
     private TrackingHistoryResponse mapToHistoryResponse(ApplicationTrackingHistory history) {
-        return TrackingHistoryResponse.builder()
-                .status(history.getStatus())
-                .stage(history.getStage())
-                .changedBy(history.getChangedBy())
-                .comment(history.getComment())
-                .changedAt(history.getCreatedAt())
-                .build();
+        return TrackingHistoryResponse.from(history);
     }
 }

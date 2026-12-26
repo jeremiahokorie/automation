@@ -50,6 +50,7 @@ class InspectionOverrideEndpointSecurityTest {
     }
 
     @MockitoBean InspectionService service;
+    @MockitoBean com.automation.core.inspection.service.ApplicationReviewService reviewService;
     @Autowired ApplicationContext context;
     MockMvc mvc;
 

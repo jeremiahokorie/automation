@@ -15,4 +15,14 @@ public class TrackingHistoryResponse {
     private String changedBy;
     private String comment;
     private LocalDateTime changedAt;
+
+    public static TrackingHistoryResponse from(com.automation.core.tracking.model.ApplicationTrackingHistory history) {
+        return TrackingHistoryResponse.builder()
+                .status(history.getStatus())
+                .stage(history.getStage())
+                .changedBy(history.getChangedBy())
+                .comment(history.getComment())
+                .changedAt(history.getCreatedAt())
+                .build();
+    }
 }

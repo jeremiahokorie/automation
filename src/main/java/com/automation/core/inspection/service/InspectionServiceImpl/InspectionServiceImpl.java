@@ -121,25 +121,6 @@ public class InspectionServiceImpl implements InspectionService {
     }
 
     private InspectionResponse toResponse(Inspection inspection) {
-        return InspectionResponse.builder()
-                .id(inspection.getId())
-                .applicantName(inspection.getApplicantName())
-                .requestId(inspection.getRequestId())
-                .applicationType(inspection.getApplicationType())
-                .status(inspection.getStatus())
-                .paymentStatus(inspection.getPaymentStatus())
-                .trackingReference(inspection.getTrackingReference())
-                .description(inspection.getDescription())
-                .notes(inspection.getNotes())
-                .sourceService(inspection.getSourceService())
-                .createdAt(inspection.getCreatedAt())
-                .updatedAt(inspection.getUpdatedAt())
-                .assignedTo(inspection.getAssignedTo())
-                .stageEnteredAt(inspection.getStageEnteredAt())
-                .overridden(inspection.getOverriddenAt() != null)
-                .overriddenAt(inspection.getOverriddenAt())
-                .overriddenBy(inspection.getOverriddenBy())
-                .overrideReason(inspection.getOverrideReason())
-                .build();
+        return InspectionResponse.from(inspection);
     }
 }

@@ -11,7 +11,14 @@ import com.automation.core.global.dto.response.AppResponse;
 import com.automation.core.inspection.dto.request.InspectionRequest;
 import com.automation.core.inspection.dto.request.OverrideRequest;
 import com.automation.core.inspection.dto.request.StatusUpdateDto;
+import com.automation.core.inspection.dto.response.ApplicationReviewResponse;
 import com.automation.core.inspection.dto.response.PendingApprovalSummary;
+import com.automation.core.inspection.service.ApplicationReviewService;
+import com.automation.core.inspection.service.review.DocumentFile;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import java.nio.charset.StandardCharsets;
 import com.automation.config.OverrideDeniedHandler;
 import org.springframework.security.authorization.method.HandleAuthorizationDenied;
 import com.automation.core.inspection.dto.response.InspectionResponse;
@@ -36,6 +43,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class InspectionController {
     private final InspectionService inspectionService;
+    private final ApplicationReviewService reviewService;
 
 
     @PreAuthorize("isAuthenticated()")
@@ -145,5 +153,30 @@ public class InspectionController {
         return ResponseEntity.ok(AppResponse.<InspectionResponse>builder()
                 .message(AppConstant.ApiResponseMessage.UPDATE)
                 .status(HttpStatus.OK.value()).data(inspection).build());
+    }
+
+    @PreAuthorize(SecurityUtils.CAN_VIEW_ALL_APPLICATIONS)
+    @GetMapping("/{id}/review")
+    @ApiOperation(value = "everything an application contains",
+            notes = "Every submitted field, the documents and the history, for the officer or admin reviewing it")
+    public ResponseEntity<AppResponse<ApplicationReviewResponse>> review(@PathVariable Long id) {
+        return ResponseEntity.ok(AppResponse.<ApplicationReviewResponse>builder()
+                .message(AppConstant.ApiResponseMessage.GET)
+                .status(HttpStatus.OK.value()).data(reviewService.review(id)).error("").build());
+    }
+
+    @PreAuthorize(SecurityUtils.CAN_VIEW_ALL_APPLICATIONS)
+    @GetMapping("/{id}/documents/{documentId}")
+    @ApiOperation(value = "open a document of an application", notes = "documentId is a document's id from the review")
+    public ResponseEntity<byte[]> document(@PathVariable Long id, @PathVariable String documentId) {
+        DocumentFile file = reviewService.document(id, documentId);
+        String fileName = file.fileName() != null ? file.fileName() : documentId;
+        String contentType = file.contentType() != null ? file.contentType() : MediaType.APPLICATION_OCTET_STREAM_VALUE;
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType(contentType))
+                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(fileName, StandardCharsets.UTF_8).build().toString())
+                .header("X-Content-Type-Options", "nosniff")
+                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
+                .body(file.content());
     }
 }
