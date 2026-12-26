@@ -31,7 +31,10 @@ class ReviewMappersTest {
                     mock(com.automation.core.lands.repository.LandDocumentRepository.class),
                     mock(com.automation.core.lands.service.service.LandApplicationService.class)),
             new StatutoryLandReviewMapper(mock(com.automation.core.lands.repository.StatutoryApplicationRepository.class),
-                    new StoredFileReader("/opt/uploads")));
+                    new StoredFileReader("/opt/uploads")),
+            new com.automation.core.inspection.service.review.VehicleLicenceReviewMapper(
+                    mock(com.automation.core.transport.repository.CommercialVehicleLicenceRepository.class),
+                    mock(com.automation.core.transport.service.serviceImpl.TransportDocumentService.class)));
 
     @Test
     void everyApplicationTypeHasExactlyOneMapper() {

@@ -1,6 +1,7 @@
 package com.automation.core.inspection.service;
 
 import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.transport.model.CommercialVehicleLicence;
 import com.automation.core.lga.model.Ward;
 import com.automation.core.lga.model.LocalGovernment;
 import com.automation.core.basepa.model.EnvironmentApplication;
@@ -297,6 +298,8 @@ public class ApplicationWorkflowService {
             case RESEARCH_ETHICS -> inspectionRepository.findFirstByResearchEthicalApprovalIdOrderByIdDesc(id);
             case LANDS_CUSTOMARY -> inspectionRepository.findFirstByCustomaryAllocationApplicationIdOrderByIdDesc(id);
             case LANDS_STATUTORY -> inspectionRepository.findFirstByStatutoryAllocationApplicationIdOrderByIdDesc(id);
+            case TRANSPORT_VEHICLE_LICENCE, TRANSPORT_VEHICLE_LICENCE_RENEWAL ->
+                    inspectionRepository.findFirstByCommercialVehicleLicenceIdOrderByIdDesc(id);
             case DEMAND_NOTICE -> Optional.empty(); // never an application
         };
     }
@@ -329,6 +332,9 @@ public class ApplicationWorkflowService {
         } else if (inspection.getStatutoryAllocationApplication() != null) {
             type = ServiceType.LANDS_STATUTORY;
             id = inspection.getStatutoryAllocationApplication().getId();
+        } else if (inspection.getCommercialVehicleLicence() != null) {
+            type = ServiceType.TRANSPORT_VEHICLE_LICENCE;
+            id = inspection.getCommercialVehicleLicence().getId();
         } else {
             return Optional.empty();
         }
@@ -344,6 +350,8 @@ public class ApplicationWorkflowService {
             inspection.getCustomaryAllocationApplication().setIsPayed(true);
         } else if (inspection.getStatutoryAllocationApplication() != null) {
             inspection.getStatutoryAllocationApplication().setIsPayed(true);
+        } else if (inspection.getCommercialVehicleLicence() != null) {
+            inspection.getCommercialVehicleLicence().setIsPayed(true);
         }
     }
 
@@ -407,6 +415,22 @@ public class ApplicationWorkflowService {
             inspection.getCustomaryAllocationApplication().setStatus(status);
         } else if (inspection.getStatutoryAllocationApplication() != null) {
             inspection.getStatutoryAllocationApplication().setStatus(status);
+        } else if (inspection.getCommercialVehicleLicence() != null) {
+            CommercialVehicleLicence licence = inspection.getCommercialVehicleLicence();
+            licence.setStatus(status);
+            licence.setComment(comment);
+            if (approved) {
+                if (licence.getLicenceNumber() == null) {
+                    licence.setLicenceNumber(CommercialVehicleLicence.licenceNumberFor(licence.getId()));
+                }
+                licence.setApprovalDate(now.toLocalDate());
+                licence.setRejectionDate(null);
+                licence.setExpiresAt(now.plusYears(VALIDITY_YEARS));
+                licence.setPermitUrl(permitUrl);
+                licence.setPermitGeneratedDate(now);
+            } else if (status == Status.REJECTED) {
+                licence.setRejectionDate(now.toLocalDate());
+            }
         }
     }
 
@@ -514,6 +538,30 @@ public class ApplicationWorkflowService {
                     inspection.getApplicantName(),
                     "has been granted statutory land allocation approval by the Abia State Ministry of Lands "
                             + "for the plot described below.",
+                    details, issuedOn);
+        }
+        if (inspection.getCommercialVehicleLicence() != null) {
+            var vehicle = inspection.getCommercialVehicleLicence();
+            // The number is set on first approval, after the PDF is made, so it is derived the same way here
+            details.put("Licence Number", vehicle.getLicenceNumber() != null ? vehicle.getLicenceNumber()
+                    : CommercialVehicleLicence.licenceNumberFor(vehicle.getId()));
+            details.put("Plate Number", vehicle.getPlateNumber());
+            details.put("Vehicle", vehicle.getMake() + " " + vehicle.getModel() + " (" + vehicle.getYearOfManufacture() + ")");
+            details.put("Category", vehicle.getVehicleCategory() == null ? null : vehicle.getVehicleCategory().name());
+            details.put("Chassis Number", vehicle.getChassisNumber());
+            if (vehicle.getRoute() != null) {
+                details.put("Route", vehicle.getRoute());
+            }
+            if (vehicle.getMotorPark() != null) {
+                details.put("Motor Park", vehicle.getMotorPark());
+            }
+            putLocation(details, vehicle.getWard(), vehicle.getLocalGovernment());
+            details.put("Valid Until", issuedOn.plusYears(VALIDITY_YEARS).toString());
+            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF TRANSPORTATION", "COMMERCIAL VEHICLE LICENCE", reference,
+                    vehicle.getOwnerName(),
+                    "is licensed by the Abia State Ministry of Transportation to operate the vehicle described below for "
+                            + "the carriage of passengers or goods for hire, subject to the laws and regulations "
+                            + "governing road transport in Abia State.",
                     details, issuedOn);
         }
         return null;

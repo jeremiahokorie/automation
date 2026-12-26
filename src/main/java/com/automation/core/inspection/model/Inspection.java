@@ -1,6 +1,7 @@
 package com.automation.core.inspection.model;
 
 
+import com.automation.core.transport.model.CommercialVehicleLicence;
 import com.automation.core.declaration.model.IndemnityDeclaration;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.annotations.JdbcTypeCode;
@@ -112,6 +113,10 @@ public class Inspection {
     @OneToOne
     @JoinColumn(name = "customary_allocation_applications_id")
     private CustomaryAllocationApplication customaryAllocationApplication;
+
+    @OneToOne
+    @JoinColumn(name = "commercial_vehicle_licence_id")
+    private CommercialVehicleLicence commercialVehicleLicence;
 
     @OneToOne()
     @JoinColumn(name = "environment_id")

@@ -22,6 +22,7 @@ public interface PermitRecordRepository extends Repository<ApplicationTracking, 
                      r.principalInvestigator,
                      CASE WHEN ca.id IS NOT NULL THEN TRIM(CONCAT(COALESCE(ca.firstName, ''), ' ', COALESCE(ca.lastName, ''))) END,
                      CASE WHEN st.id IS NOT NULL THEN TRIM(CONCAT(COALESCE(st.firstName, ''), ' ', COALESCE(st.lastName, ''))) END,
+                     v.ownerName,
                      TRIM(CONCAT(COALESCE(u.firstName, ''), ' ', COALESCE(u.lastName, ''))))""";
 
     String ISSUED_AT = """
@@ -39,6 +40,7 @@ public interface PermitRecordRepository extends Repository<ApplicationTracking, 
             LEFT JOIN ResearchEthicalApproval r ON r.id = t.applicationId AND t.serviceId = 'RESEARCH_ETHICS'
             LEFT JOIN CustomaryAllocationApplication ca ON ca.id = t.applicationId AND t.serviceId = 'LANDS_CUSTOMARY'
             LEFT JOIN StatutoryAllocationApplication st ON st.id = t.applicationId AND t.serviceId = 'LANDS_STATUTORY'
+            LEFT JOIN CommercialVehicleLicence v ON v.id = t.applicationId AND t.serviceId IN ('TRANSPORT_VEHICLE_LICENCE', 'TRANSPORT_VEHICLE_LICENCE_RENEWAL')
             """;
 
     String OPEN_FLAG = """

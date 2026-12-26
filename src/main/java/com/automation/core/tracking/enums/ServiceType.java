@@ -23,6 +23,8 @@ public enum ServiceType {
     RESEARCH_ETHICS("Research Ethical Approval"),
     LANDS_CUSTOMARY("Customary Land Allocation"),
     LANDS_STATUTORY("Statutory Land Allocation"),
+    TRANSPORT_VEHICLE_LICENCE("Commercial Vehicle Licence"),
+    TRANSPORT_VEHICLE_LICENCE_RENEWAL("Commercial Vehicle Licence Renewal"),
     /** Payment of a demand notice. Not an application: it has no fee, tracking record or permit. */
     DEMAND_NOTICE("Demand Notice");
 

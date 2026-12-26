@@ -69,18 +69,26 @@ public class LandDocumentService {
      * @return the file's bytes and detected type
      */
     public Checked check(CustomaryField field, MultipartFile file) {
+        return checkFile(field.label(), file);
+    }
+
+    /**
+     * Checks any uploaded document by its first bytes (PDF, JPG or PNG) and size; {@code label} names it in the
+     * error. Also used by other domains that store documents in the database.
+     */
+    public static Checked checkFile(String label, MultipartFile file) {
         if (file.getSize() > MAX_BYTES) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, field.label() + " must be 1 MB or smaller.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, label + " must be 1 MB or smaller.");
         }
         byte[] bytes;
         try {
             bytes = file.getBytes();
         } catch (IOException e) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, "Could not read the " + field.label().toLowerCase(Locale.ROOT) + ". Please try again.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "Could not read the " + label.toLowerCase(Locale.ROOT) + ". Please try again.");
         }
         String type = detect(bytes);
         if (type == null) {
-            throw new ApiException(HttpStatus.BAD_REQUEST, field.label() + " must be a PDF, JPG or PNG file.");
+            throw new ApiException(HttpStatus.BAD_REQUEST, label + " must be a PDF, JPG or PNG file.");
         }
         return new Checked(bytes, type);
     }
@@ -135,7 +143,7 @@ public class LandDocumentService {
     }
 
     /** The name without any folder, at most 255 characters. */
-    private static String fileName(MultipartFile file) {
+    public static String fileName(MultipartFile file) {
         String name = file.getOriginalFilename();
         if (name == null || name.isBlank()) {
             return null;

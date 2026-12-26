@@ -31,6 +31,7 @@ public interface InspectionRepository extends JpaRepository<Inspection, Long> {
     Optional<Inspection> findFirstByResearchEthicalApprovalIdOrderByIdDesc(Long id);
     Optional<Inspection> findFirstByCustomaryAllocationApplicationIdOrderByIdDesc(Long id);
     Optional<Inspection> findFirstByStatutoryAllocationApplicationIdOrderByIdDesc(Long id);
+    Optional<Inspection> findFirstByCommercialVehicleLicenceIdOrderByIdDesc(Long id);
 
     /** Locks the row, so two decisions on one application cannot race. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
