@@ -1,5 +1,6 @@
 package com.automation.core.tracking.service;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
 import com.automation.core.global.model.User;
 import com.automation.core.tracking.enums.ActionType;
 import com.automation.core.tracking.enums.ApplicationStatus;
@@ -13,7 +14,8 @@ import org.springframework.data.domain.Pageable;
 public interface ApplicationTrackingService {
 
     // Integration methods for MDA services
-    String registerApplication(String serviceId, Long applicationId, User user);
+    /** @param declaration the applicant's description and accepted declaration, from IndemnityDeclaration.accept */
+    String registerApplication(String serviceId, Long applicationId, User user, ApplicationDeclaration declaration);
     void updateStatus(String trackingReference, ApplicationStatus status, String stage, String officer, String comment);
     void requestCitizenAction(String trackingReference, ActionType type, String message);
     void clearCitizenAction(String trackingReference);

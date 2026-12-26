@@ -1,5 +1,7 @@
 package com.automation.core.abiaid.service.AbiaStateIdentificationServiceImpl;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import com.automation.core.abiaid.dto.request.AbiaStateIdentificationRequest;
 import com.automation.core.abiaid.dto.response.AbiaStateIdentificationResponse;
 import com.automation.core.abiaid.model.AbiaStateIdentification;
@@ -36,6 +38,7 @@ public class AbiaStateIdentificationServiceImpl implements AbiaStateIdentificati
 
     @Override
     public AbiaStateIdentificationResponse apply(AbiaStateIdentificationRequest request) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(request);
         User currentUser = getCurrentUser();
         LocalGovernment lga = localGovernmentService.findById(request.getLgaId());
         Ward ward = wardService.findById(request.getWardId());
@@ -64,7 +67,7 @@ public class AbiaStateIdentificationServiceImpl implements AbiaStateIdentificati
         AbiaStateIdentification saved = repository.save(record);
 
         // Register in centralized tracking
-        trackingService.registerApplication("ABIA_ID", saved.getId(), currentUser);
+        trackingService.registerApplication("ABIA_ID", saved.getId(), currentUser, declaration);
 
         return toResponse(saved);
     }

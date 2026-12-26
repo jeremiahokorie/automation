@@ -71,6 +71,7 @@ public class InspectionServiceImpl implements InspectionService {
                 .status(inspection.getStatus())
                 .paymentStatus(inspection.getPaymentStatus())
                 .trackingReference(inspection.getTrackingReference())
+                .description(inspection.getDescription())
                 .notes(inspection.getNotes())
                 .sourceService(inspection.getSourceService())
                 .createdAt(inspection.getCreatedAt())

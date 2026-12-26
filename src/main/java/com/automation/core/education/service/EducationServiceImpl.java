@@ -1,5 +1,7 @@
 package com.automation.core.education.service;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import com.automation.core.inspection.repository.InspectionRepository;
 import com.automation.core.inspection.model.Inspection;
 import com.automation.core.tracking.enums.ServiceType;
@@ -45,6 +47,7 @@ public class EducationServiceImpl implements EducationService {
     @Override
     @Transactional
     public EducationRegistrationResponse registerSchool(SchoolRegistrationRequest request) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(request);
         // Checked first: a wrong choice is the applicant's to fix, not "a system error" from the catch below
         LocationResolver.Location location = locationResolver.require(request.getLocalGovernmentId(), request.getWardId(), "the school");
         try {
@@ -69,7 +72,7 @@ public class EducationServiceImpl implements EducationService {
             inspection.setApplicationType("SCHOOL");
             inspection.setSchoolRegistration(school);
             ApplicationPaymentInfo payment = workflowService.open(ServiceType.SCHOOL_REG,
-                    school.getId(), school.getCreatedBy(), inspection, school.getEmail());
+                    school.getId(), school.getCreatedBy(), inspection, school.getEmail(), declaration);
             EducationRegistrationResponse response = mapToResponse(school);
             response.setPayment(payment);
             return response;
@@ -83,6 +86,7 @@ public class EducationServiceImpl implements EducationService {
     @Override
     @Transactional
     public EducationRegistrationResponse registerLessonCentre(LessonCentreRegistrationRequest request) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(request);
         LocationResolver.Location location = locationResolver.require(request.getLocalGovernmentId(), request.getWardId(), "the lesson centre");
         LessonCentre centre = LessonCentre.builder()
                 .centreName(request.getCentreName())
@@ -105,7 +109,7 @@ public class EducationServiceImpl implements EducationService {
         inspection.setApplicationType("LESSON_CENTRE");
         inspection.setLessonCentreRegistration(centre);
         ApplicationPaymentInfo payment = workflowService.open(ServiceType.LESSON_CENTRE_REG,
-                centre.getId(), centre.getCreatedBy(), inspection, centre.getEmail());
+                centre.getId(), centre.getCreatedBy(), inspection, centre.getEmail(), declaration);
 
         EducationRegistrationResponse response = mapToResponse(centre);
         response.setPayment(payment);

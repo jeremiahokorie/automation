@@ -24,5 +24,7 @@ public class TrackingApplicationResponse {
     /** ACTIVE, SUSPENDED or REVOKED once approved; null before. */
     private PermitStatus permitStatus;
     private String permitStatusReason;
+    /** What the applicant said they are applying for; null on applications that predate it. */
+    private String description;
     private LocalDateTime updatedAt;
 }

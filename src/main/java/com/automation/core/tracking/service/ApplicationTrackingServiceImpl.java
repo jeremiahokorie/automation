@@ -1,5 +1,6 @@
 package com.automation.core.tracking.service;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
 import com.automation.core.permit.enums.PermitStatus;
 import com.automation.core.global.exception.ResourceNotFoundException;
 import com.automation.util.SecurityUtils;
@@ -35,7 +36,7 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
     private final com.automation.core.mda.service.service.mdaService mdaService;
 
     @Override
-    public String registerApplication(String serviceId, Long applicationId, User user) {
+    public String registerApplication(String serviceId, Long applicationId, User user, ApplicationDeclaration declaration) {
         log.info("Registering application {} for service {} user {}", applicationId, serviceId, user.getEmail());
 
         String reference = generateTrackingReference();
@@ -45,6 +46,7 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
                 .serviceId(serviceId)
                 .applicationId(applicationId)
                 .user(user)
+                .declaration(declaration)
                 .currentStatus(ApplicationStatus.PENDING)
                 .currentStage("APPLICATION_SUBMITTED")
                 .createdAt(LocalDateTime.now())
@@ -178,6 +180,7 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
                 .permitStatus(tracking.getPermitStatus())
                 .permitStatusReason(tracking.getPermitStatusReason())
                 .actionMessage(tracking.getActionMessage())
+                .description(descriptionOf(tracking))
                 .history(history.stream().map(this::mapToHistoryResponse).collect(Collectors.toList()))
                 .build();
     }
@@ -234,6 +237,10 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
         return "TRK-" + java.util.UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
+    private static String descriptionOf(ApplicationTracking tracking) {
+        return tracking.getDeclaration() == null ? null : tracking.getDeclaration().getDescription();
+    }
+
     private TrackingApplicationResponse mapToSummaryResponse(ApplicationTracking tracking) {
         return TrackingApplicationResponse.builder()
                 .trackingReference(tracking.getTrackingReference())
@@ -246,6 +253,7 @@ public class ApplicationTrackingServiceImpl implements ApplicationTrackingServic
                 .permitAvailable(isPermitAvailable(tracking))
                 .permitStatus(tracking.getPermitStatus())
                 .permitStatusReason(tracking.getPermitStatusReason())
+                .description(descriptionOf(tracking))
                 .updatedAt(tracking.getUpdatedAt())
                 .build();
     }

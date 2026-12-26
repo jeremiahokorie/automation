@@ -1,5 +1,6 @@
 package com.automation.core.inspection.service;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
 import com.automation.core.lga.model.Ward;
 import com.automation.core.lga.model.LocalGovernment;
 import com.automation.core.basepa.model.EnvironmentApplication;
@@ -75,10 +76,16 @@ public class ApplicationWorkflowService {
      * Registers a saved application for tracking, saves its inspection as UNPAID and emails the applicant.
      *
      * @param inspection carries the link to the application plus its source service, applicant name and type
+     * @param declaration the applicant's description and accepted declaration: call
+     *                    {@code IndemnityDeclaration.accept(request)} before saving anything
      */
     @Transactional
-    public ApplicationPaymentInfo open(ServiceType type, Long applicationId, User user, Inspection inspection, String email) {
-        String reference = trackingService.registerApplication(type.name(), applicationId, user);
+    public ApplicationPaymentInfo open(ServiceType type, Long applicationId, User user, Inspection inspection, String email,
+                                       ApplicationDeclaration declaration) {
+        if (declaration == null) {
+            throw new IllegalArgumentException("An application cannot be opened without the applicant's declaration");
+        }
+        String reference = trackingService.registerApplication(type.name(), applicationId, user, declaration);
         ApplicationTracking tracking = trackingRepository.findByTrackingReference(reference).orElseThrow();
         tracking.setPaymentStatus(PaymentStatus.UNPAID);
         trackingService.requestCitizenAction(reference, ActionType.PAYMENT, "Pay the application fee to start the review");
@@ -89,6 +96,7 @@ public class ApplicationWorkflowService {
         inspection.setPaymentStatus(PaymentStatus.UNPAID);
         inspection.setAssignedTo(null);
         inspection.setNotes(null);
+        inspection.setDescription(declaration.getDescription());
         inspection.setCreatedAt(LocalDateTime.now());
         inspectionRepository.save(inspection);
 

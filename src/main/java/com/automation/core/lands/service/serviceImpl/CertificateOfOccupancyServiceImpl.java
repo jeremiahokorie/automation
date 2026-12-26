@@ -1,5 +1,7 @@
 package com.automation.core.lands.service.serviceImpl;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import com.automation.util.SecurityUtils;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.response.ApprovalResponse;
@@ -58,8 +60,11 @@ public class CertificateOfOccupancyServiceImpl implements CertificateOfOccupancy
         Files.createDirectories(Paths.get(UPLOAD_DIR));
     }
 
-    public Map<String, String> uploadDocuments(String applicantName, Map<String, MultipartFile> documents) throws IOException {
+    public Map<String, String> uploadDocuments(String applicantName, String description, Boolean declarationAccepted,
+                                               Map<String, MultipartFile> documents) throws IOException {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(description, declarationAccepted);
         CertificateOfOccupancy allocation = new CertificateOfOccupancy();
+        allocation.setDeclaration(declaration);
         allocation.setApplicantName(applicantName);
         allocation.setCreatedAt(LocalDateTime.now());
         allocation.setStatus(Status.PENDING);
@@ -121,7 +126,9 @@ public class CertificateOfOccupancyServiceImpl implements CertificateOfOccupancy
                 .salesAgreement(cofos.getSalesAgreement())
                 .surveyData(cofos.getSurveyData())
                 .status(cofos.getStatus())
-                .declarationOfAge(cofos.getDeclarationOfAge()).build()
+                .declarationOfAge(cofos.getDeclarationOfAge())
+                .description(cofos.getDeclaration() == null ? null : cofos.getDeclaration().getDescription())
+                .build()
         ).collect(Collectors.toList());
     }
 

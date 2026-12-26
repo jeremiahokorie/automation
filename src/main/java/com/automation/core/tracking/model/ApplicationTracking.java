@@ -4,6 +4,7 @@ import org.hibernate.type.SqlTypes;
 import org.hibernate.annotations.JdbcTypeCode;
 import com.automation.core.payment.enums.PaymentStatus;
 import com.automation.core.permit.enums.PermitStatus;
+import com.automation.core.declaration.model.ApplicationDeclaration;
 import com.automation.core.global.model.User;
 import com.automation.core.tracking.enums.ActionType;
 import com.automation.core.tracking.enums.ApplicationStatus;
@@ -65,6 +66,10 @@ public class ApplicationTracking {
     private PaymentStatus paymentStatus;
 
     private String permitUrl;
+
+    /** The applicant's description and acceptance of the declaration, for this submission. */
+    @Embedded
+    private ApplicationDeclaration declaration;
 
     /** Null until the application is approved; ACTIVE from then until a super admin suspends or revokes it. */
     @Enumerated(EnumType.STRING)

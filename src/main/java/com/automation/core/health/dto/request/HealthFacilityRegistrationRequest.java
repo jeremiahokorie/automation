@@ -1,11 +1,12 @@
 package com.automation.core.health.dto.request;
 
+import com.automation.core.declaration.dto.request.DeclarationRequest;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 
 @Data
-public class HealthFacilityRegistrationRequest {
+public class HealthFacilityRegistrationRequest implements DeclarationRequest {
     @NotBlank(message = "Facility name is required")
     private String facilityName;
 
@@ -30,4 +31,10 @@ public class HealthFacilityRegistrationRequest {
 
     /** Required: from GET /wards/local-governments/{localGovernmentId}/wards. */
     private String wardId;
+
+    /** Required: what the applicant is applying for and why (20 to 2000 characters). */
+    private String description;
+
+    /** Required, must be true: the applicant accepts the declaration and indemnity (GET /api/declaration). */
+    private Boolean declarationAccepted;
 }

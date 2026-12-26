@@ -25,6 +25,8 @@ public class InspectionResponse {
     private Status status;
     private PaymentStatus paymentStatus;
     private String trackingReference;
+    /** What the applicant said they are applying for, on the current submission. */
+    private String description;
 
     private String assignedTo;
     private String notes;

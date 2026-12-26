@@ -1,5 +1,6 @@
 package com.automation.core.lands.dto.request;
 
+import com.automation.core.declaration.dto.request.DeclarationRequest;
 import com.automation.util.enums.Status;
 import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
@@ -14,7 +15,7 @@ import java.time.LocalDate;
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
-public class CustomaryAllocationRequest {
+public class CustomaryAllocationRequest implements DeclarationRequest {
         private LocalDate applicationDate;
         @NotBlank
         private String firstName;
@@ -82,4 +83,9 @@ public class CustomaryAllocationRequest {
         private String communityConsentLetter;
         private String developmentSketch;
 
-    }
+    /** Required: what the applicant is applying for and why (20 to 2000 characters). */
+    private String description;
+
+    /** Required, must be true: the applicant accepts the declaration and indemnity (GET /api/declaration). */
+    private Boolean declarationAccepted;
+}

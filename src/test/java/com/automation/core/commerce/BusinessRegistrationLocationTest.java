@@ -81,6 +81,7 @@ class BusinessRegistrationLocationTest {
                 .businessNumber("BN-12345").businessName("Ada Stores").ownerName("Ada Obi")
                 .address("12 Library Avenue").phone("08030000000").email("ada@example.com")
                 .localGovernmentId("lga-1").wardId("ward-1").businessTypeId(7L)
+                .description("Registering a new retail shop selling groceries").declarationAccepted(true)
                 .build();
     }
 

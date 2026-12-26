@@ -37,9 +37,11 @@ public class StatutoryAllocationController {
 
     @PostMapping("/upload")
     @PreAuthorize("hasAnyAuthority('ROLE_SUPERADMIN', 'STAT_ALLOC_W')")
-    public ResponseEntity<Map<String, String>> uploadDocuments(@RequestParam String applicantName, @RequestParam Map<String, MultipartFile> documents) {
+    public ResponseEntity<Map<String, String>> uploadDocuments(@RequestParam String applicantName,
+            @RequestParam(required = false) String description,
+            @RequestParam(required = false) Boolean declarationAccepted, @RequestParam Map<String, MultipartFile> documents) {
         try {
-            Map<String, String> response = statutoryAllocationService.uploadDocuments(applicantName, documents);
+            Map<String, String> response = statutoryAllocationService.uploadDocuments(applicantName, description, declarationAccepted, documents);
             return ResponseEntity.ok(response);
         } catch (IOException e) {
             e.printStackTrace();

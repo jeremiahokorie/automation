@@ -60,7 +60,7 @@ class CustomaryLandUploadTest {
         applicant.setId(1L);
         applicant.setEmail("c1@x.ng");
         when(users.findByEmail("c1@x.ng")).thenReturn(Optional.of(applicant));
-        when(workflow.open(any(), any(), any(), any(), any())).thenReturn(mock(ApplicationPaymentInfo.class));
+        when(workflow.open(any(), any(), any(), any(), any(), any())).thenReturn(mock(ApplicationPaymentInfo.class));
         when(applications.save(any())).thenAnswer(i -> {
             CustomaryAllocationApplication a = i.getArgument(0);
             if (a.getId() == null) a.setId(7L);
@@ -206,6 +206,8 @@ class CustomaryLandUploadTest {
         CustomaryAllocationRequest request = new CustomaryAllocationRequest();
         request.setFirstName("Ada");
         request.setLastName("Obi");
+        request.setDescription("Customary allocation of farmland in my community");
+        request.setDeclarationAccepted(true);
         return request;
     }
 

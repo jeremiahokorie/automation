@@ -1,5 +1,6 @@
 package com.automation.core.lands.model;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
 import com.automation.util.enums.Status;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -33,4 +34,8 @@ public class StatutoryAllocation {
     private String comment;
     private LocalDate approvalDate;
     private LocalDate rejectionDate;
+
+    /** The applicant's description and acceptance of the declaration and indemnity. */
+    @Embedded
+    private ApplicationDeclaration declaration;
 }

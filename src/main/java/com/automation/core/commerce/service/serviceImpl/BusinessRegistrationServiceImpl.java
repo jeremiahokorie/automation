@@ -1,5 +1,7 @@
 package com.automation.core.commerce.service.serviceImpl;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import com.automation.core.tracking.repository.ApplicationTrackingRepository;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.permit.service.PermitRegistryService;
@@ -66,6 +68,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     @Transactional
     public BusinessRegistrationResponse register(
             BusinessRegistrationRequest businessRegistrationRequest) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(businessRegistrationRequest);
 
         // Validate business number
         if (businessRegistrationRequest.getBusinessNumber() == null ||
@@ -136,7 +139,8 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         inspection.setApplicationType(businessRegistration.getBusinessName());
         inspection.setBusinessRegistration(businessRegistration);
         ApplicationPaymentInfo payment = workflowService.open(ServiceType.COMMERCE_BUSINESS,
-                businessRegistration.getId(), businessRegistration.getCreatedBy(), inspection, businessRegistration.getEmail());
+                businessRegistration.getId(), businessRegistration.getCreatedBy(), inspection, businessRegistration.getEmail(),
+                declaration);
 
         BusinessRegistrationResponse response = toResponse(businessRegistration);
         response.setPayment(payment);
@@ -178,6 +182,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
     @Override
     @Transactional
     public BusinessRenewalResponse renewBusiness(BusinessRenewalRequest businessRenewalRequest) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(businessRenewalRequest);
         User user = getCurrentUser();
         BusinessRegistration registration = businessRepository.findBybusinessNumber(businessRenewalRequest.getBusinessNumber());
         if (registration == null || (registration.getCreatedBy() != null && !registration.getCreatedBy().getId().equals(user.getId()))) {
@@ -200,7 +205,7 @@ public class BusinessRegistrationServiceImpl implements BusinessRegistrationServ
         inspection.setApplicationType(registration.getBusinessName());
         inspection.setBusinessRegistration(registration);
         ApplicationPaymentInfo payment = workflowService.open(ServiceType.COMMERCE_BUSINESS_RENEWAL,
-                registration.getId(), user, inspection, registration.getEmail());
+                registration.getId(), user, inspection, registration.getEmail(), declaration);
 
         return BusinessRenewalResponse.builder()
                 .id(registration.getId())

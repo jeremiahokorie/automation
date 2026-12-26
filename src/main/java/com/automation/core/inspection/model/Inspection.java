@@ -1,6 +1,7 @@
 package com.automation.core.inspection.model;
 
 
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import org.hibernate.type.SqlTypes;
 import org.hibernate.annotations.JdbcTypeCode;
 import com.automation.core.health.model.ResearchEthicalApproval;
@@ -43,6 +44,10 @@ public class Inspection {
 
     private String assignedTo;
     private String notes;
+
+    /** What the applicant said they are applying for, on the current submission (renewals replace it). */
+    @Column(name = "application_description", length = IndemnityDeclaration.MAX_DESCRIPTION_LENGTH)
+    private String description;
 
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;

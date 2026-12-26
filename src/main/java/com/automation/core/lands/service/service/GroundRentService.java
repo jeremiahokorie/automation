@@ -9,7 +9,8 @@ import java.util.List;
 import java.util.Map;
 
 public interface GroundRentService {
-    Map<String, String> submitform(String baNo, String landNo, String record, Double rent, MultipartFile file);
+    Map<String, String> submitform(String baNo, String landNo, String record, Double rent, String description,
+                                   Boolean declarationAccepted, MultipartFile file);
 
 //    List<GroundRent> getAllRentService();
 

@@ -1,5 +1,7 @@
 package com.automation.core.basepa.service.EnvironmentServiceImpl;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import org.springframework.transaction.annotation.Transactional;
 import com.automation.util.SecurityUtils;
 import com.automation.core.global.exception.ApiException;
@@ -59,6 +61,7 @@ public class EnvironmentServiceImpl implements EnvironmentService {
     @Override
     @Transactional
     public EnvironmentResponse apply(EnvironmentRequest environmentRequest) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(environmentRequest);
         EnvironmentApplication appyPermit = environmentRepository.findByemail(environmentRequest.getEmail());
 
         if (appyPermit != null) { throw new ResourceNotFoundException("Resource Not Found"); }
@@ -97,7 +100,7 @@ public class EnvironmentServiceImpl implements EnvironmentService {
         inspection.setApplicationType(appyPermit.getIndustryType());
         inspection.setEnvironment(appyPermit);
         ApplicationPaymentInfo payment = workflowService.open(ServiceType.BASEPA_ENV,
-                appyPermit.getId(), appyPermit.getCreatedBy(), inspection, appyPermit.getEmail());
+                appyPermit.getId(), appyPermit.getCreatedBy(), inspection, appyPermit.getEmail(), declaration);
 
         return EnvironmentResponse.builder()
                 .id(appyPermit.getId())
@@ -179,6 +182,7 @@ public class EnvironmentServiceImpl implements EnvironmentService {
     @Override
     @Transactional
     public EnvironmentResponse renewPermit(PermitRenewRequest permitRenewRequest) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(permitRenewRequest);
         User user = getCurrentUser();
         EnvironmentApplication renew = environmentRepository
                 .findByoperationalLicenseNumber(permitRenewRequest.getOperationalLicenseNumber())
@@ -201,7 +205,7 @@ public class EnvironmentServiceImpl implements EnvironmentService {
         inspection.setApplicationType(renew.getIndustryType());
         inspection.setEnvironment(renew);
         ApplicationPaymentInfo payment = workflowService.open(ServiceType.BASEPA_ENV_RENEWAL,
-                renew.getId(), user, inspection, renew.getEmail());
+                renew.getId(), user, inspection, renew.getEmail(), declaration);
 
         EnvironmentResponse response = toResponse(renew);
         response.setPayment(payment);

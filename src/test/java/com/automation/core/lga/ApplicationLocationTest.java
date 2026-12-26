@@ -95,6 +95,8 @@ class ApplicationLocationTest {
         request.setOwnerName("Ada");
         request.setLocalGovernmentId(lgaId);
         request.setWardId(wardId);
+        request.setDescription("Registering a new primary school in the ward");
+        request.setDeclarationAccepted(true);
         return request;
     }
 
@@ -123,13 +125,37 @@ class ApplicationLocationTest {
         assertBadRequest("The selected ward does not exist", () -> education.registerSchool(school("lga-1", "nope")));
         assertBadRequest("The selected local government area does not exist", () -> education.registerSchool(school("nope", "ward-1")));
         verify(schools, never()).save(any());
-        verify(workflow, never()).open(any(), any(), any(), any(), anyString());
+        verify(workflow, never()).open(any(), any(), any(), any(), anyString(), any());
+    }
+
+    @Test
+    void applicationsNeedADescriptionAndTheDeclaration() {
+        SchoolRegistrationRequest noDescription = school("lga-1", "ward-1");
+        noDescription.setDescription("  ");
+        assertBadRequest("Describe what you are applying for", () -> education.registerSchool(noDescription));
+
+        SchoolRegistrationRequest notConfirmed = school("lga-1", "ward-1");
+        notConfirmed.setDeclarationAccepted(null);
+        assertBadRequest("Confirm the declaration and indemnity before you submit", () -> education.registerSchool(notConfirmed));
+
+        verify(schools, never()).save(any());
+        verify(workflow, never()).open(any(), any(), any(), any(), anyString(), any());
+    }
+
+    @Test
+    void theDescriptionReachesTheWorkflow() {
+        education.registerSchool(school("lga-1", "ward-1"));
+        verify(workflow).open(any(), any(), any(), any(), anyString(), argThat(declaration ->
+                declaration.getDescription().equals("Registering a new primary school in the ward")
+                        && declaration.getAcceptedAt() != null && declaration.getVersion() != null));
     }
 
     @Test
     void lessonCentreNeedsALocation() {
         LessonCentreRegistrationRequest request = new LessonCentreRegistrationRequest();
         request.setCentreName("Bright Lessons");
+        request.setDescription("Registering a lesson centre for secondary school pupils");
+        request.setDeclarationAccepted(true);
         assertBadRequest("Select the local government area of the lesson centre", () -> education.registerLessonCentre(request));
 
         request.setLocalGovernmentId("lga-1");
@@ -141,6 +167,8 @@ class ApplicationLocationTest {
     void healthFacilityNeedsALocation() {
         HealthFacilityRegistrationRequest request = new HealthFacilityRegistrationRequest();
         request.setFacilityName("Hope Clinic");
+        request.setDescription("Registering a new primary health clinic");
+        request.setDeclarationAccepted(true);
         request.setLocalGovernmentId("lga-1");
         assertBadRequest("Select the ward of the facility", () -> health.registerFacility(request));
 
@@ -154,6 +182,8 @@ class ApplicationLocationTest {
     void researchLocationIsOptionalButMustBeComplete() {
         ResearchEthicalApprovalRequest request = new ResearchEthicalApprovalRequest();
         request.setProjectTitle("Malaria study");
+        request.setDescription("Ethical approval for a study of malaria in children");
+        request.setDeclarationAccepted(true);
         HealthRegistrationResponse none = health.registerResearch(request);
         assertNull(none.getLocalGovernmentId());
         assertNull(none.getWardName());

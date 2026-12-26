@@ -33,8 +33,10 @@ public class GroundRentController {
                                                                @RequestParam String landNo,
                                                                @RequestParam String record,
                                                                @RequestParam Double rent,
+                                                               @RequestParam(required = false) String description,
+                                                               @RequestParam(required = false) Boolean declarationAccepted,
                                                                @RequestParam(required = false) MultipartFile file) throws Exception {
-        Map<String, String> response = grountRentService.submitform(baNo,landNo,record, rent , file);
+        Map<String, String> response = grountRentService.submitform(baNo, landNo, record, rent, description, declarationAccepted, file);
         return ResponseEntity.ok(response);
     }
 

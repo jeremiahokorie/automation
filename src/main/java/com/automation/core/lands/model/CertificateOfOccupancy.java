@@ -1,5 +1,6 @@
 package com.automation.core.lands.model;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
 import com.automation.util.enums.Status;
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -36,4 +37,8 @@ public class CertificateOfOccupancy {
     private LocalDate approvalDate;
     private LocalDate rejectionDate;
     private String certificateUrl;
+
+    /** The applicant's description and acceptance of the declaration and indemnity. */
+    @Embedded
+    private ApplicationDeclaration declaration;
 }

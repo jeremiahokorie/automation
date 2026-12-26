@@ -1,5 +1,7 @@
 package com.automation.core.lands.service.serviceImpl;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import com.automation.util.SecurityUtils;
 import com.automation.core.basepa.dto.request.ApprovalRequest;
 import com.automation.core.basepa.dto.response.ApprovalResponse;
@@ -35,7 +37,9 @@ public class GroundRentServiceImpl implements GroundRentService, ReportService {
     private final GroundRentRepository groundRentRepository;
 
     @Override
-    public Map<String, String> submitform(String baNo, String landNo, String record, Double rent, MultipartFile file) {
+    public Map<String, String> submitform(String baNo, String landNo, String record, Double rent, String description,
+                                          Boolean declarationAccepted, MultipartFile file) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(description, declarationAccepted);
         Map<String, String> response = new HashMap<>();
 
         try {
@@ -45,6 +49,7 @@ public class GroundRentServiceImpl implements GroundRentService, ReportService {
             groundRent.setRecord(record);
             groundRent.setRent(rent);
             groundRent.setStatus(Status.PENDING);
+            groundRent.setDeclaration(declaration);
 
             // Check and save file if provided
 
@@ -83,6 +88,7 @@ public class GroundRentServiceImpl implements GroundRentService, ReportService {
                 .rent(rent.getRent())
                 .optionalFile(rent.getOptionalFile())
                 .createdAt(rent.getCreatedAt())
+                .description(rent.getDeclaration() == null ? null : rent.getDeclaration().getDescription())
                 .build()
         ).collect(Collectors.toList());
     }

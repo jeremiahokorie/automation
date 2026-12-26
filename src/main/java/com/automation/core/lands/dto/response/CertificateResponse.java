@@ -24,4 +24,7 @@ public class CertificateResponse {
     private String applicantEmail;
     private String localGovernmentConfirmationLetter;
     private LocalDateTime createdAt = LocalDateTime.now();
+
+    /** What the applicant said they are applying for; null on records that predate it. */
+    private String description;
 }

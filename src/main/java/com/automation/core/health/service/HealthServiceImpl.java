@@ -1,5 +1,7 @@
 package com.automation.core.health.service;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import com.automation.core.tracking.enums.ServiceType;
 import com.automation.core.inspection.service.ApplicationWorkflowService;
 import com.automation.core.payment.dto.response.ApplicationPaymentInfo;
@@ -46,6 +48,7 @@ public class HealthServiceImpl implements HealthService {
     @Override
     @Transactional
     public HealthRegistrationResponse registerFacility(HealthFacilityRegistrationRequest request) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(request);
         // Checked first: a wrong choice is the applicant's to fix, not "a system error" from the catch below
         LocationResolver.Location location = locationResolver.require(request.getLocalGovernmentId(), request.getWardId(), "the facility");
         try {
@@ -70,7 +73,7 @@ public class HealthServiceImpl implements HealthService {
             inspection.setApplicationType("HEALTH_FACILITY");
             inspection.setHealthFacilityRegistration(facility);
             ApplicationPaymentInfo payment = workflowService.open(ServiceType.HEALTH_FACILITY_REG,
-                    facility.getId(), facility.getCreatedBy(), inspection, facility.getEmail());
+                    facility.getId(), facility.getCreatedBy(), inspection, facility.getEmail(), declaration);
             HealthRegistrationResponse response = mapToResponse(facility);
             response.setPayment(payment);
             return response;
@@ -91,6 +94,7 @@ public class HealthServiceImpl implements HealthService {
 //            throw new RuntimeException("User authentication is required for registration");
 //        }
 
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(request);
         // Optional: a study can cover more than one area
         LocationResolver.Location location = locationResolver.optional(request.getLocalGovernmentId(), request.getWardId(), "the research site");
         try {
@@ -112,7 +116,7 @@ public class HealthServiceImpl implements HealthService {
             inspection.setApplicationType("RESEARCH_ETHICS");
             inspection.setResearchEthicalApproval(research);
             ApplicationPaymentInfo payment = workflowService.open(ServiceType.RESEARCH_ETHICS,
-                    research.getId(), research.getCreatedBy(), inspection, null);
+                    research.getId(), research.getCreatedBy(), inspection, null, declaration);
 
             HealthRegistrationResponse response = mapToResponse(research);
             response.setPayment(payment);

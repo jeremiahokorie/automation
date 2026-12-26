@@ -1,5 +1,7 @@
 package com.automation.core.lands.service.serviceImpl;
 
+import com.automation.core.declaration.model.ApplicationDeclaration;
+import com.automation.core.declaration.model.IndemnityDeclaration;
 import org.springframework.transaction.annotation.Transactional;
 import com.automation.core.lands.dto.response.LandSubmissionResponse;
 import com.automation.core.tracking.enums.ServiceType;
@@ -108,6 +110,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     @Override
     @Transactional
     public LandSubmissionResponse submitCustomaryApplication(CustomaryAllocationRequest request, Map<String, MultipartFile> files) throws IOException {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(request);
         // Refuse a bad or unknown file before anything is saved
         List<CheckedDocument> checked = checkCustomaryFiles(files);
 
@@ -142,12 +145,13 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         }
         customaryAllocationRepository.save(entity);
 
-        return new LandSubmissionResponse(entity.getId(), uploadResults, openCustomary(entity));
+        return new LandSubmissionResponse(entity.getId(), uploadResults, openCustomary(entity, declaration));
     }
 
     @Override
     @Transactional
     public LandSubmissionResponse submitStatutoryApplication(StatutoryApplicationRequest request, Map<String, MultipartFile> files) throws IOException {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(request);
         StatutoryAllocationApplication entity = new StatutoryAllocationApplication();
         entity.setFirstName(request.getFirstName());
         entity.setLastName(request.getLastName());
@@ -196,7 +200,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         }
         statutoryApplicationRepository.save(entity);
 
-        return new LandSubmissionResponse(entity.getId(), uploadResults, openStatutory(entity));
+        return new LandSubmissionResponse(entity.getId(), uploadResults, openStatutory(entity, declaration));
     }
 
     @Override
@@ -489,6 +493,7 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     @Override
     @Transactional
     public LandSubmissionResponse saveFormRequest(CustomaryAllocationRequest formRequest) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(formRequest);
         CustomaryAllocationApplication entity = new CustomaryAllocationApplication();
         entity.setApplicationDate(LocalDate.now());
         entity.setStatus(Status.PENDING);
@@ -519,12 +524,13 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         entity.setCreatedBy(getCurrentUser());
         entity = customaryAllocationRepository.save(entity);
 
-        return new LandSubmissionResponse(entity.getId(), Map.of(), openCustomary(entity));
+        return new LandSubmissionResponse(entity.getId(), Map.of(), openCustomary(entity, declaration));
     }
 
     @Override
     @Transactional
     public LandSubmissionResponse saveStatutoryFormRequest(StatutoryApplicationRequest formRequest) {
+        ApplicationDeclaration declaration = IndemnityDeclaration.accept(formRequest);
         StatutoryAllocationApplication entity = new StatutoryAllocationApplication();
         entity.setApplicationNo(formRequest.getApplicationNo());
         entity.setStatus(Status.PENDING);
@@ -564,25 +570,25 @@ public class LandApplicationServiceImpl implements LandApplicationService {
         entity.setPlaceOfBirth(formRequest.getPlaceOfBirth());
         entity = statutoryApplicationRepository.save(entity);
 
-        return new LandSubmissionResponse(entity.getId(), Map.of(), openStatutory(entity));
+        return new LandSubmissionResponse(entity.getId(), Map.of(), openStatutory(entity, declaration));
     }
 
-    private ApplicationPaymentInfo openCustomary(CustomaryAllocationApplication entity) {
+    private ApplicationPaymentInfo openCustomary(CustomaryAllocationApplication entity, ApplicationDeclaration declaration) {
         Inspection inspection = new Inspection();
         inspection.setSourceService("CUSTOMARY LAND ALLOCATION");
         inspection.setApplicantName(entity.getFirstName() + " " + entity.getLastName());
         inspection.setApplicationType(entity.getLandPurpose());
         inspection.setCustomaryAllocationApplication(entity);
-        return workflowService.open(ServiceType.LANDS_CUSTOMARY, entity.getId(), getCurrentUser(), inspection, entity.getEmail());
+        return workflowService.open(ServiceType.LANDS_CUSTOMARY, entity.getId(), getCurrentUser(), inspection, entity.getEmail(), declaration);
     }
 
-    private ApplicationPaymentInfo openStatutory(StatutoryAllocationApplication entity) {
+    private ApplicationPaymentInfo openStatutory(StatutoryAllocationApplication entity, ApplicationDeclaration declaration) {
         Inspection inspection = new Inspection();
         inspection.setSourceService("STATUTORY LAND ALLOCATION");
         inspection.setApplicantName(entity.getFirstName() + " " + entity.getLastName());
         inspection.setApplicationType(entity.getApplicationFeeType());
         inspection.setStatutoryAllocationApplication(entity);
-        return workflowService.open(ServiceType.LANDS_STATUTORY, entity.getId(), getCurrentUser(), inspection, entity.getEmail());
+        return workflowService.open(ServiceType.LANDS_STATUTORY, entity.getId(), getCurrentUser(), inspection, entity.getEmail(), declaration);
     }
 
     private LandApplicationResponse mapToResponse(LandApplication app) {
