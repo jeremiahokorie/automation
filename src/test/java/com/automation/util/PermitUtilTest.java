@@ -170,4 +170,98 @@ class PermitUtilTest {
         assertFalse(text.contains("N/A"), text);
         assertFalse(text.contains("FACILITY TYPE"), text);
     }
+
+    // ---------------------------------------------------------------- signatory
+
+    @Test
+    void aSignatureIsDrawnWithTheNameAndTitleUnderIt() throws Exception {
+        PermitSignature signature = new PermitSignature("Commissioner for Health", "Dr. Ngozi Okafor", signaturePng(600, 120));
+        byte[] signed = PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", "TRK-1",
+                "Hope Clinic", "is licensed.", details("Owner", "Dr Amaka Nwosu"), ISSUED, signature);
+        byte[] unsigned = licence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", "Hope Clinic", details("Owner", "Dr Amaka Nwosu"));
+
+        assertEquals(images(unsigned) + 1, images(signed));
+        String text = text(signed);
+        assertTrue(text.contains("Dr. Ngozi Okafor"), text);
+        assertTrue(text.contains("Commissioner for Health"), text);
+        assertFalse(text.contains("Honourable Commissioner for Health"), text);
+        assertTrue(text.contains("Abia State Ministry of Health"), text);
+        assertFalse(text.contains("AUTHORISED SIGNATURE"), text);
+        assertEquals(1, pages(signed));
+    }
+
+    @Test
+    void withoutASignatureThePermitIsAsBefore() throws Exception {
+        byte[] none = PermitUtil.generateBusinessPremisesPermit(business(), "TRK-1", ISSUED, null);
+        byte[] titleOnly = PermitUtil.generateBusinessPremisesPermit(business(), "TRK-1", ISSUED,
+                new PermitSignature("Honourable Commissioner for Commerce", null, null));
+        byte[] before = PermitUtil.generateBusinessPremisesPermit(business(), "TRK-1", ISSUED);
+
+        for (byte[] pdf : List.of(none, titleOnly)) {
+            assertEquals(images(before), images(pdf));
+            assertEquals(text(before), text(pdf));
+        }
+        String text = text(before);
+        assertTrue(text.contains("AUTHORISED SIGNATURE"), text);
+        assertTrue(text.contains("Honourable Commissioner for Commerce"), text);
+    }
+
+    @Test
+    void aSavedTitleAndNameArePrintedWithoutAnImage() throws Exception {
+        String text = text(PermitUtil.generateEnvironmentPermit(environment("Plastic offcuts"), "TRK-1", ISSUED,
+                new PermitSignature("Commissioner for Environment and Climate", "Mrs. Ada Eze", null)));
+        assertTrue(text.contains("Mrs. Ada Eze"), text);
+        assertTrue(text.contains("Commissioner for Environment and Climate"), text);
+        assertTrue(text.contains("AUTHORISED SIGNATURE"), text);
+    }
+
+    @Test
+    void aTitleAndNameOf120CharactersStillLeaveRoomForTheMinistry() throws Exception {
+        String title = padTo("Honourable Commissioner for Transportation, Road Safety and Mass Transit, Abia State Executive Council, Umuahia", 120);
+        String name = padTo("Engineer Chukwuemeka Uchenna Okonkwo-Nwachukwu, Fellow of the Nigerian Society of Engineers and Chartered Engineer", 120);
+        PermitSignature signature = new PermitSignature(title, name, signaturePng(200, 200));
+        byte[] pdf = PermitUtil.generateLicence("ABIA STATE MINISTRY OF TRANSPORTATION", "COMMERCIAL VEHICLE LICENCE", "TRK-1",
+                "Ada Obi", "is licensed.", details("Plate Number", "ABC123XY"), ISSUED, signature);
+        assertEquals(1, pages(pdf));
+        String text = text(pdf);
+        assertTrue(text.contains("Okonkwo-Nwachukwu"), text);
+        assertTrue(text.contains("Mass Transit"), text);
+        assertTrue(text.contains("Abia State Ministry of Transportation"), text);
+    }
+
+    private static String padTo(String text, int length) {
+        assertTrue(text.length() <= length, text.length() + "");
+        return (text + " " + "x".repeat(length)).substring(0, length);
+    }
+
+    /** Images drawn on the first page; a transparent image's alpha mask is part of it, not another image. */
+    private static int images(byte[] pdf) throws Exception {
+        try (PDDocument document = PDDocument.load(pdf)) {
+            org.apache.pdfbox.pdmodel.PDResources resources = document.getPage(0).getResources();
+            List<org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject> found = new java.util.ArrayList<>();
+            for (org.apache.pdfbox.cos.COSName name : resources.getXObjectNames()) {
+                if (resources.getXObject(name) instanceof org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject image) {
+                    found.add(image);
+                }
+            }
+            java.util.Set<Object> masks = new java.util.HashSet<>();
+            for (var image : found) {
+                if (image.getSoftMask() != null) {
+                    masks.add(image.getSoftMask().getCOSObject());
+                }
+            }
+            return (int) found.stream().filter(image -> !masks.contains(image.getCOSObject())).count();
+        }
+    }
+
+    private static byte[] signaturePng(int width, int height) throws Exception {
+        java.awt.image.BufferedImage image = new java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = image.createGraphics();
+        g.setColor(java.awt.Color.BLUE);
+        g.drawLine(5, height - 5, width - 5, 5);
+        g.dispose();
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        javax.imageio.ImageIO.write(image, "png", out);
+        return out.toByteArray();
+    }
 }

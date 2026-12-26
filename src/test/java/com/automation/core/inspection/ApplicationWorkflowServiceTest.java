@@ -1,5 +1,6 @@
 package com.automation.core.inspection;
 
+import com.automation.core.settings.service.SignatoryService;
 import com.automation.core.education.model.SchoolRegistration;
 import com.automation.core.global.exception.ApiException;
 import com.automation.core.global.model.User;
@@ -60,6 +61,8 @@ class ApplicationWorkflowServiceTest {
     private PermitRegistryService permitRegistry;
     @Mock
     private ApplicationNotificationService notificationService;
+    @Mock
+    private SignatoryService signatories;
     @InjectMocks
     private ApplicationWorkflowService workflow;
 

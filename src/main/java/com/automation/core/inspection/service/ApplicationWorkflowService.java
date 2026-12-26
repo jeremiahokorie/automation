@@ -21,6 +21,8 @@ import com.automation.core.payment.service.FeeService;
 import com.automation.core.permit.enums.PermitAction;
 import com.automation.core.permit.enums.PermitStatus;
 import com.automation.core.permit.service.PermitRegistryService;
+import com.automation.core.settings.enums.SignatoryKey;
+import com.automation.core.settings.service.SignatoryService;
 import com.automation.core.tracking.enums.ActionType;
 import com.automation.core.tracking.enums.ApplicationStatus;
 import com.automation.core.tracking.enums.ServiceType;
@@ -72,6 +74,7 @@ public class ApplicationWorkflowService {
     private final BusinessRepository businessRepository;
     private final EnvironmentRepository environmentRepository;
     private final PermitRegistryService permitRegistry;
+    private final SignatoryService signatories;
 
     /**
      * Registers a saved application for tracking, saves its inspection as UNPAID and emails the applicant.
@@ -450,12 +453,25 @@ public class ApplicationWorkflowService {
 
     private byte[] generatePermit(Inspection inspection, String reference, LocalDate issuedOn) {
         if (inspection.getBusinessRegistration() != null) {
-            return PermitUtil.generateBusinessPremisesPermit(inspection.getBusinessRegistration(), reference, issuedOn);
+            return PermitUtil.generateBusinessPremisesPermit(inspection.getBusinessRegistration(), reference, issuedOn,
+                    signatories.signatureFor(SignatoryKey.COMMERCE));
         }
         if (inspection.getEnvironment() != null) {
-            return PermitUtil.generateEnvironmentPermit(inspection.getEnvironment(), reference, issuedOn);
+            return PermitUtil.generateEnvironmentPermit(inspection.getEnvironment(), reference, issuedOn,
+                    signatories.signatureFor(SignatoryKey.ENVIRONMENT));
         }
         return generateOtherPermit(inspection, reference, issuedOn);
+    }
+
+    /**
+     * A licence signed by the ministry's signatory. The signatory is read now, each time a PDF is generated (on
+     * approval, or when a lost PDF is rebuilt), so later changes show on every permit generated after them; PDFs
+     * already generated are not changed, as nothing about the signatory is stored with them.
+     */
+    private byte[] licence(String ministry, String title, String reference, String holder, String statement,
+                           Map<String, String> details, LocalDate issuedOn) {
+        return PermitUtil.generateLicence(ministry, title, reference, holder, statement, details, issuedOn,
+                signatories.signatureForMinistry(ministry));
     }
 
     /** Applications made before the location was collected have none: leave the rows out rather than print N/A. */
@@ -477,7 +493,7 @@ public class ApplicationWorkflowService {
             details.put("Proprietor", school.getOwnerName());
             details.put("Address", school.getAddress());
             putLocation(details, school.getWard(), school.getLocalGovernment());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "SCHOOL REGISTRATION LICENCE", reference,
+            return licence("ABIA STATE MINISTRY OF EDUCATION", "SCHOOL REGISTRATION LICENCE", reference,
                     school.getSchoolName(),
                     "is registered with the Abia State Ministry of Education and licensed to operate as a school, "
                             + "subject to the laws and regulations governing education in Abia State.",
@@ -489,7 +505,7 @@ public class ApplicationWorkflowService {
             details.put("Proprietor", centre.getOwnerName());
             details.put("Address", centre.getAddress());
             putLocation(details, centre.getWard(), centre.getLocalGovernment());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF EDUCATION", "LESSON CENTRE LICENCE", reference,
+            return licence("ABIA STATE MINISTRY OF EDUCATION", "LESSON CENTRE LICENCE", reference,
                     centre.getCentreName(),
                     "is registered with the Abia State Ministry of Education and licensed to operate as a lesson centre, "
                             + "subject to the laws and regulations governing education in Abia State.",
@@ -501,7 +517,7 @@ public class ApplicationWorkflowService {
             details.put("Owner", facility.getOwnerName());
             details.put("Address", facility.getAddress());
             putLocation(details, facility.getWard(), facility.getLocalGovernment());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", reference,
+            return licence("ABIA STATE MINISTRY OF HEALTH", "HEALTH FACILITY LICENCE", reference,
                     facility.getFacilityName(),
                     "is registered with the Abia State Ministry of Health and licensed to operate as a health facility, "
                             + "subject to the laws and regulations governing health care in Abia State.",
@@ -512,7 +528,7 @@ public class ApplicationWorkflowService {
             details.put("Principal Investigator", research.getPrincipalInvestigator());
             details.put("Institution", research.getInstitution());
             putLocation(details, research.getWard(), research.getLocalGovernment());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF HEALTH", "RESEARCH ETHICAL APPROVAL", reference,
+            return licence("ABIA STATE MINISTRY OF HEALTH", "RESEARCH ETHICAL APPROVAL", reference,
                     research.getProjectTitle(),
                     "has received ethical approval from the Abia State Ministry of Health and may be conducted "
                             + "as described in the approved protocol.",
@@ -523,7 +539,7 @@ public class ApplicationWorkflowService {
             details.put("Purpose", land.getLandPurpose());
             details.put("Land Location", land.getExistingLandLocation());
             details.put("Local Government Area", land.getLga());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "CUSTOMARY LAND ALLOCATION APPROVAL", reference,
+            return licence("ABIA STATE MINISTRY OF LANDS", "CUSTOMARY LAND ALLOCATION APPROVAL", reference,
                     inspection.getApplicantName(),
                     "has been granted customary land allocation approval by the Abia State Ministry of Lands "
                             + "for the land described below.",
@@ -534,7 +550,7 @@ public class ApplicationWorkflowService {
             details.put("Application Number", land.getApplicationNo());
             details.put("Plot Type", land.getPlotType());
             details.put("Local Government Area", land.getLga());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF LANDS", "STATUTORY LAND ALLOCATION APPROVAL", reference,
+            return licence("ABIA STATE MINISTRY OF LANDS", "STATUTORY LAND ALLOCATION APPROVAL", reference,
                     inspection.getApplicantName(),
                     "has been granted statutory land allocation approval by the Abia State Ministry of Lands "
                             + "for the plot described below.",
@@ -557,7 +573,7 @@ public class ApplicationWorkflowService {
             }
             putLocation(details, vehicle.getWard(), vehicle.getLocalGovernment());
             details.put("Valid Until", issuedOn.plusYears(VALIDITY_YEARS).toString());
-            return PermitUtil.generateLicence("ABIA STATE MINISTRY OF TRANSPORTATION", "COMMERCIAL VEHICLE LICENCE", reference,
+            return licence("ABIA STATE MINISTRY OF TRANSPORTATION", "COMMERCIAL VEHICLE LICENCE", reference,
                     vehicle.getOwnerName(),
                     "is licensed by the Abia State Ministry of Transportation to operate the vehicle described below for "
                             + "the carriage of passengers or goods for hire, subject to the laws and regulations "

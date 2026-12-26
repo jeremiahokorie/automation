@@ -1,5 +1,6 @@
 package com.automation.core.inspection;
 
+import com.automation.core.settings.service.SignatoryService;
 import com.automation.core.basepa.repository.EnvironmentRepository;
 import com.automation.core.commerce.repository.BusinessRepository;
 import com.automation.core.declaration.model.IndemnityDeclaration;
@@ -73,6 +74,7 @@ class InspectionOverrideTest {
     @Mock BusinessRepository businessRepository;
     @Mock EnvironmentRepository environmentRepository;
     @Mock PermitRegistryService permitRegistry;
+    @Mock SignatoryService signatories;
     @Mock SettingsEditor editor;
     @InjectMocks ApplicationWorkflowService workflow;
 

@@ -1,5 +1,6 @@
 package com.automation.core.transport;
 
+import com.automation.core.settings.service.SignatoryService;
 import com.automation.core.global.service.ServiceImpl.ApplicationNotificationService;
 import com.automation.core.inspection.model.Inspection;
 import com.automation.core.inspection.repository.InspectionRepository;
@@ -42,6 +43,7 @@ class VehicleLicenceApprovalTest {
     @Mock ApplicationTrackingService trackingService;
     @Mock FileStorageUtil fileStorageUtil;
     @Mock PermitRegistryService permitRegistry;
+    @Mock SignatoryService signatories;
     @Mock ApplicationNotificationService notificationService;
     @InjectMocks ApplicationWorkflowService workflow;
 

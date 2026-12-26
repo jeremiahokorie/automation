@@ -61,6 +61,10 @@ public class PermitUtil {
 
     private static final String SEAL_RESOURCE = "/permit/abia-seal.png";
 
+    private static final float SIGNATURE_LINE = 132;
+    private static final float SIGNATURE_BOX_WIDTH = 150;
+    private static final float SIGNATURE_BOX_HEIGHT = 40;
+
     /** What one certificate says. Rows with no value are left out rather than printed as N/A. */
     private static final class Certificate {
         String agency;            // "MINISTRY OF COMMERCE"
@@ -73,6 +77,8 @@ public class PermitUtil {
         LocalDate issuedOn;
         LocalDate validUntil;     // null when the permit has no stated expiry
         String signatory;         // "Honourable Commissioner for Commerce"
+        String signatoryName;     // "Dr. Ngozi Okafor", printed above the title; null when not set
+        byte[] signature;         // PNG or JPEG drawn above the signature line; null when none
         String instruction;       // a short line in the footer, e.g. where to display it
     }
 
@@ -83,6 +89,12 @@ public class PermitUtil {
     }
 
     public static byte[] generateBusinessPremisesPermit(BusinessRegistration registration, String reference, LocalDate issuedOn) {
+        return generateBusinessPremisesPermit(registration, reference, issuedOn, null);
+    }
+
+    /** @param signature the Ministry of Commerce's signatory, or null for the default title and no signature */
+    public static byte[] generateBusinessPremisesPermit(BusinessRegistration registration, String reference, LocalDate issuedOn,
+                                                        PermitSignature signature) {
         Certificate c = new Certificate();
         c.agency = "MINISTRY OF COMMERCE";
         c.title = "BUSINESS PREMISES PERMIT";
@@ -104,6 +116,7 @@ public class PermitUtil {
         c.validUntil = issuedOn.plusYears(1).minusDays(1);
         c.signatory = "Honourable Commissioner for Commerce";
         c.instruction = "This permit must be displayed conspicuously at the business premises.";
+        sign(c, signature);
         return render(c);
     }
 
@@ -112,6 +125,12 @@ public class PermitUtil {
     }
 
     public static byte[] generateEnvironmentPermit(EnvironmentApplication registration, String reference, LocalDate issuedOn) {
+        return generateEnvironmentPermit(registration, reference, issuedOn, null);
+    }
+
+    /** @param signature the Ministry of Environment's signatory, or null for the default title and no signature */
+    public static byte[] generateEnvironmentPermit(EnvironmentApplication registration, String reference, LocalDate issuedOn,
+                                                   PermitSignature signature) {
         Certificate c = new Certificate();
         c.agency = "MINISTRY OF ENVIRONMENT";
         c.title = "ENVIRONMENTAL OPERATIONAL PERMIT";
@@ -129,6 +148,7 @@ public class PermitUtil {
         c.issuedOn = issuedOn;
         c.signatory = "Honourable Commissioner for Environment";
         c.instruction = "This permit must be kept at the place of operation and produced on request.";
+        sign(c, signature);
         return render(c);
     }
 
@@ -141,6 +161,13 @@ public class PermitUtil {
      */
     public static byte[] generateLicence(String ministry, String title, String reference, String holder,
                                          String statement, Map<String, String> details, LocalDate issuedOn) {
+        return generateLicence(ministry, title, reference, holder, statement, details, issuedOn, null);
+    }
+
+    /** @param signature the ministry's signatory, or null for the title worked out from the ministry and no signature */
+    public static byte[] generateLicence(String ministry, String title, String reference, String holder,
+                                         String statement, Map<String, String> details, LocalDate issuedOn,
+                                         PermitSignature signature) {
         Certificate c = new Certificate();
         c.agency = agency(ministry);
         c.title = title;
@@ -151,6 +178,7 @@ public class PermitUtil {
         details.forEach((label, value) -> c.details.put(label, value));
         c.issuedOn = issuedOn;
         c.signatory = signatory(ministry);
+        sign(c, signature);
         return render(c);
     }
 
@@ -163,6 +191,18 @@ public class PermitUtil {
         return generateLicence(ministry, title, reference, holder,
                 "has been granted this " + titleCase(title) + " by the Abia State " + titleCase(agency(ministry)) + ".",
                 rest, issuedOn);
+    }
+
+    /** The saved title replaces the default; the name and image are printed when set. */
+    private static void sign(Certificate c, PermitSignature signature) {
+        if (signature == null) {
+            return;
+        }
+        if (!blank(signature.title())) {
+            c.signatory = signature.title().trim();
+        }
+        c.signatoryName = blank(signature.name()) ? null : signature.name().trim();
+        c.signature = signature.image() == null || signature.image().length == 0 ? null : signature.image();
     }
 
     // ---------------------------------------------------------------- location helpers
@@ -239,7 +279,7 @@ public class PermitUtil {
 
             Image seal = loadSeal();
             drawBackground(writer, seal);
-            drawFooter(writer, c, seal);
+            drawFooter(writer, c, seal, loadSignature(c.signature));
 
             addHeader(document, writer, c, seal, scale);
             addCertification(document, c, scale);
@@ -488,7 +528,7 @@ public class PermitUtil {
     }
 
     /** QR code on the left, official seal in the middle, signature on the right and the notice underneath. */
-    private static void drawFooter(PdfWriter writer, Certificate c, Image seal) throws DocumentException {
+    private static void drawFooter(PdfWriter writer, Certificate c, Image seal, Image signature) throws DocumentException {
         PdfContentByte canvas = writer.getDirectContent();
         float w = PageSize.A4.getWidth();
 
@@ -514,17 +554,37 @@ public class PermitUtil {
         canvas.saveState();
         canvas.setColorStroke(INK);
         canvas.setLineWidth(0.6f);
-        canvas.moveTo(sx1, 132);
-        canvas.lineTo(sx2, 132);
+        canvas.moveTo(sx1, SIGNATURE_LINE);
+        canvas.lineTo(sx2, SIGNATURE_LINE);
         canvas.stroke();
         canvas.restoreState();
         float cx = (sx1 + sx2) / 2;
-        ColumnText.showTextAligned(canvas, Element.ALIGN_CENTER,
-                new Phrase(c.signatory, new Font(Font.FontFamily.TIMES_ROMAN, 9.5f, Font.BOLD, INK)), cx, 120, 0);
-        ColumnText.showTextAligned(canvas, Element.ALIGN_CENTER,
-                new Phrase("Abia State " + titleCase(c.agency), new Font(Font.FontFamily.TIMES_ROMAN, 8.5f, Font.ITALIC, MUTED)), cx, 109, 0);
-        ColumnText.showTextAligned(canvas, Element.ALIGN_CENTER,
-                new Phrase("AUTHORISED SIGNATURE", new Font(Font.FontFamily.HELVETICA, 5.5f, Font.BOLD, MUTED)), cx, 136, 0);
+        if (signature != null) {
+            // Fitted into a 150 x 40 box standing on the line, so it never covers it; the signature itself
+            // replaces the "AUTHORISED SIGNATURE" caption
+            float ratio = Math.min(SIGNATURE_BOX_WIDTH / signature.getWidth(), SIGNATURE_BOX_HEIGHT / signature.getHeight());
+            float iw = signature.getWidth() * ratio;
+            float ih = signature.getHeight() * ratio;
+            canvas.addImage(signature, iw, 0, 0, ih, cx - iw / 2, SIGNATURE_LINE + 2);
+        } else {
+            ColumnText.showTextAligned(canvas, Element.ALIGN_CENTER,
+                    new Phrase("AUTHORISED SIGNATURE", new Font(Font.FontFamily.HELVETICA, 5.5f, Font.BOLD, MUTED)), cx, 136, 0);
+        }
+
+        // Under the line: the name in bold when set, then the title, then the ministry. Without a name the title
+        // and ministry sit where they always have (baselines 120 and 109). A long name is set smaller to stay on one
+        // line and a long title may take two; if the three still do not fit above the notice (which starts at 86),
+        // all are set smaller until they do, so the ministry line is never lost.
+        float width = 180;
+        for (float shrink = 1f; ; shrink -= 0.1f) {
+            boolean last = shrink < 0.65f;
+            ColumnText block = signatureBlock(canvas, c, cx, width, shrink);
+            if (last || !ColumnText.hasMoreText(block.go(true))) {
+                signatureBlock(canvas, c, cx, width, shrink).go();
+                break;
+            }
+        }
+
 
         // Notice
         Font note = new Font(Font.FontFamily.HELVETICA, 6.5f, Font.NORMAL, MUTED);
@@ -709,6 +769,59 @@ public class PermitUtil {
             return size;
         } catch (DocumentException | IOException e) {
             return max;
+        }
+    }
+
+    /** The name, title and ministry under the signature line, every size multiplied by shrink. */
+    private static ColumnText signatureBlock(PdfContentByte canvas, Certificate c, float cx, float width, float shrink) {
+        ColumnText block = new ColumnText(canvas);
+        block.setSimpleColumn(cx - width / 2, 86, cx + width / 2, 131);
+        // Measured a little narrower than the column, so a line that just fits is not broken by rounding
+        float line = width - 4;
+        boolean named = c.signatoryName != null;
+        if (named) {
+            float size = fitSize(c.signatoryName, BaseFont.TIMES_BOLD, 9.5f * shrink, line);
+            block.addElement(signatureLine(c.signatoryName, new Font(Font.FontFamily.TIMES_ROMAN, size, Font.BOLD, INK), 11 * shrink));
+        }
+        String title = blank(c.signatory) ? "Authorised Signatory" : c.signatory;
+        float titleSize = fitSize(title, named ? BaseFont.TIMES_ROMAN : BaseFont.TIMES_BOLD, (named ? 9 : 9.5f) * shrink, 1.9f * line);
+        block.addElement(signatureLine(title, new Font(Font.FontFamily.TIMES_ROMAN, titleSize, named ? Font.NORMAL : Font.BOLD, INK),
+                named ? Math.max(titleSize + 1.5f, 8) : 11 * shrink));
+        block.addElement(signatureLine("Abia State " + titleCase(c.agency),
+                new Font(Font.FontFamily.TIMES_ROMAN, 8.5f * shrink, Font.ITALIC, MUTED), (named ? 10 : 11) * shrink));
+        return block;
+    }
+
+    private static Paragraph signatureLine(String text, Font font, float leading) {
+        Paragraph p = new Paragraph(text, font);
+        p.setAlignment(Element.ALIGN_CENTER);
+        p.setLeading(leading);
+        return p;
+    }
+
+    /** The largest size, from max down to 6, at which the text is no wider than width. */
+    private static float fitSize(String text, String fontName, float max, float width) {
+        try {
+            BaseFont font = BaseFont.createFont(fontName, BaseFont.WINANSI, false);
+            float size = max;
+            while (size > 6 && font.getWidthPoint(text, size) > width) {
+                size -= 0.25f;
+            }
+            return size;
+        } catch (DocumentException | IOException e) {
+            return max;
+        }
+    }
+
+    /** The uploaded signature, or null when there is none or it cannot be read (uploads are checked, so rare). */
+    private static Image loadSignature(byte[] bytes) {
+        if (bytes == null) {
+            return null;
+        }
+        try {
+            return Image.getInstance(bytes);
+        } catch (IOException | DocumentException | RuntimeException e) {
+            return null;
         }
     }
 
