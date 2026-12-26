@@ -43,7 +43,7 @@ public final class ReviewFields {
     }
 
     /** Dates as yyyy-MM-dd, booleans as Yes/No, enums readable, numbers without trailing zeros; empty is null. */
-    static String text(Object value) {
+    public static String text(Object value) {
         if (value == null) {
             return null;
         }

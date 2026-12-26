@@ -78,7 +78,7 @@ Errors arrive as JSON `{ status, message }` (read the body as text and parse it 
 
 ## What does not change
 
-Every existing endpoint and field is unchanged, including the inspection lists, `PUT /inspection/{id}/status` and the citizen's own `GET /api/tracking/{trackingReference}`. The Certificate of Occupancy, ground rent and statutory allocation upload lists do not have this review, because those applications have no inspection. Leave their pages as they are.
+Every existing endpoint and field is unchanged, including the inspection lists, `PUT /inspection/{id}/status` and the citizen's own `GET /api/tracking/{trackingReference}`. The Certificate of Occupancy, ground rent and statutory allocation upload lists do not have this review, because those applications have no inspection. They have their own review page, described in `docs/frontend-land-upload-review-prompt.md`.
 
 ## Check before you finish
 

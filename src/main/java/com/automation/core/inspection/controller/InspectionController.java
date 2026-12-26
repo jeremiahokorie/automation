@@ -14,11 +14,6 @@ import com.automation.core.inspection.dto.request.StatusUpdateDto;
 import com.automation.core.inspection.dto.response.ApplicationReviewResponse;
 import com.automation.core.inspection.dto.response.PendingApprovalSummary;
 import com.automation.core.inspection.service.ApplicationReviewService;
-import com.automation.core.inspection.service.review.DocumentFile;
-import org.springframework.http.ContentDisposition;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.MediaType;
-import java.nio.charset.StandardCharsets;
 import com.automation.config.OverrideDeniedHandler;
 import org.springframework.security.authorization.method.HandleAuthorizationDenied;
 import com.automation.core.inspection.dto.response.InspectionResponse;
@@ -169,14 +164,6 @@ public class InspectionController {
     @GetMapping("/{id}/documents/{documentId}")
     @ApiOperation(value = "open a document of an application", notes = "documentId is a document's id from the review")
     public ResponseEntity<byte[]> document(@PathVariable Long id, @PathVariable String documentId) {
-        DocumentFile file = reviewService.document(id, documentId);
-        String fileName = file.fileName() != null ? file.fileName() : documentId;
-        String contentType = file.contentType() != null ? file.contentType() : MediaType.APPLICATION_OCTET_STREAM_VALUE;
-        return ResponseEntity.ok()
-                .contentType(MediaType.parseMediaType(contentType))
-                .header(HttpHeaders.CONTENT_DISPOSITION, ContentDisposition.inline().filename(fileName, StandardCharsets.UTF_8).build().toString())
-                .header("X-Content-Type-Options", "nosniff")
-                .header(HttpHeaders.CACHE_CONTROL, "private, no-store")
-                .body(file.content());
+        return reviewService.document(id, documentId).inline(documentId);
     }
 }
