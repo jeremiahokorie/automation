@@ -393,7 +393,7 @@
                                     <table border="0" cellspacing="0" cellpadding="0">
                                         <tr>
                                             <td align="center" style="border-radius: 4px;" bgcolor="#003366">
-                                                <a href="http://localhost:5173/login" target="_blank" style="display: inline-block; padding: 12px 30px; font-family: 'Fira Sans', Helvetica, Arial, sans-serif; font-size: 16px; color: #ffffff; text-decoration: none; font-weight: bold; border-radius: 4px;">Login to continue</a>
+                                                <a href="${portalUrl}/login" target="_blank" style="display: inline-block; padding: 12px 30px; font-family: 'Fira Sans', Helvetica, Arial, sans-serif; font-size: 16px; color: #ffffff; text-decoration: none; font-weight: bold; border-radius: 4px;">Login to continue</a>
                                             </td>
                                         </tr>
                                     </table>

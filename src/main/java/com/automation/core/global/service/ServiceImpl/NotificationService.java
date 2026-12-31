@@ -49,6 +49,8 @@ public class NotificationService {
         // applicationSubmitted.ftl needs every field carried by the event
         Map<String, String> mailMap = new HashMap<>(mailInfo);
         mailMap.put("name", StringUtils.capitalize(mailInfo.get("name")));
+        // The link goes to the portal this server belongs to (portal.url), as in the other emails
+        mailMap.put("portalUrl", portalUrl);
 
         model.setMessageMap(mailMap);
         emailService.sendEmail(model);
@@ -65,6 +67,7 @@ public class NotificationService {
         model.setTemplateName("SignUpWelcomePage.ftl");
         model.setTo(new String[]{mailInfo.get("recipient")});
         Map<String, String> mailMap = new HashMap<>();
+        mailMap.put("portalUrl", portalUrl);
         mailMap.put("name", StringUtils.capitalize(mailInfo.get("name")));
         mailMap.put("url", StringUtils.capitalize(mailInfo.get("url")));
 

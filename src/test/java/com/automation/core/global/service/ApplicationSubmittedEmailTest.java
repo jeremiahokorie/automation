@@ -37,6 +37,7 @@ class ApplicationSubmittedEmailTest {
                 new Configuration(Configuration.VERSION_2_3_32), new SimpleMailMessage(), mailSender);
         notificationService = new NotificationService(emailSender);
         ReflectionTestUtils.setField(notificationService, "emailFrom", "Portal <portal@example.com>");
+        ReflectionTestUtils.setField(notificationService, "portalUrl", "https://stateserve.example.com");
     }
 
     @Test
@@ -49,11 +50,14 @@ class ApplicationSubmittedEmailTest {
 
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         sent.getValue().writeTo(out);
-        String body = out.toString();
+        // Undo quoted-printable soft line breaks, which split long values such as the link
+        String body = out.toString().replace("=\r\n", "").replace("=\n", "");
         for (String expected : new String[]{
-                "Dear Ada", "School Registration", "REF-42", "05 March 2026", "PENDING", "https://eprocess.space"}) {
+                "Dear Ada", "School Registration", "REF-42", "05 March 2026", "PENDING", "https://stateserve.example.com"}) {
             assertTrue(body.contains(expected), "missing from email: " + expected);
         }
+        // The link is this server's portal (portal.url), not an address fixed in the code
+        assertFalse(body.contains("eprocess.space"), "the email links to the old portal");
     }
 
     @Test
@@ -79,6 +83,20 @@ class ApplicationSubmittedEmailTest {
                 "Dear Ngozi Eze", "staff@example.com", "<strong>a&lt;b&amp;c9xyz</strong>", "https://portal.example.com"}) {
             assertTrue(body.contains(expected), "missing from email: " + expected);
         }
+    }
+
+    @Test
+    void newUsersAreLinkedToThisPortalsLoginPage() throws Exception {
+        notificationService.sendNewUserNotificationEmail(new EmailNotificationEvent(this, "welcome", Map.of(
+                "recipient", "ada@example.com", "name", "ada Obi")));
+
+        ArgumentCaptor<MimeMessage> sent = ArgumentCaptor.forClass(MimeMessage.class);
+        verify(mailSender).send(sent.capture());
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        sent.getValue().writeTo(out);
+        String body = out.toString().replace("=\r\n", "").replace("=\n", "");
+        assertTrue(body.contains("https://stateserve.example.com/login"), "missing login link");
+        assertFalse(body.contains("localhost:5173"), "the email links to a developer's machine");
     }
 
     private EmailNotificationEvent event() {
