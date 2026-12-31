@@ -83,7 +83,7 @@ class BrandingServiceTest {
     @Test
     void imageColumnIsAMediumBlob() throws NoSuchFieldException {
         Column column = BrandingAsset.class.getDeclaredField("content").getAnnotation(Column.class);
-        assertEquals("MEDIUMBLOB", column.columnDefinition());
+        assertEquals(16777215, column.length()); // which MySQL makes a MEDIUMBLOB; see LandDocumentStorageTest
         assertFalse(column.nullable());
     }
 

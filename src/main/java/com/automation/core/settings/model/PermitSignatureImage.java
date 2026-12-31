@@ -25,7 +25,7 @@ public class PermitSignatureImage {
     private SignatoryKey key;
 
     /** MEDIUMBLOB: without it Hibernate's MySQL dialect makes a 255-byte TINYBLOB. The service caps it at 512 KB. */
-    @Lob
-    @Column(nullable = false, columnDefinition = "MEDIUMBLOB")
+    // MEDIUMBLOB in MySQL, bytea in PostgreSQL. Not @Lob, which PostgreSQL would store as a separate large object
+    @Column(nullable = false, length = 16777215)
     private byte[] content;
 }

@@ -3,8 +3,11 @@ package com.automation.core.lands;
 import com.automation.core.lands.enums.LandDocumentOwner;
 import com.automation.core.lands.model.LandDocument;
 import com.automation.core.lands.repository.LandDocumentRepository;
-import jakarta.persistence.Column;
 import jakarta.persistence.EntityManager;
+import org.hibernate.boot.Metadata;
+import org.hibernate.boot.MetadataSources;
+import org.hibernate.boot.registry.StandardServiceRegistry;
+import org.hibernate.boot.registry.StandardServiceRegistryBuilder;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.autoconfigure.domain.EntityScan;
@@ -41,8 +44,23 @@ class LandDocumentStorageTest {
 
     /** H2 has no TINYBLOB limit, so this guards the MySQL column type itself. */
     @Test
-    void contentColumnIsAMediumBlob() throws NoSuchFieldException {
-        assertEquals("MEDIUMBLOB", LandDocument.class.getDeclaredField("content").getAnnotation(Column.class).columnDefinition());
+    void contentColumnIsAMediumBlobInMySql() {
+        assertEquals("mediumblob", contentType("org.hibernate.dialect.MySQLDialect"));
+    }
+
+    @Test
+    void contentColumnIsBytesInPostgres() {
+        assertEquals("bytea", contentType("org.hibernate.dialect.PostgreSQLDialect"));
+    }
+
+    private static String contentType(String dialect) {
+        try (StandardServiceRegistry registry = new StandardServiceRegistryBuilder()
+                .applySetting("hibernate.dialect", dialect)
+                .applySetting("hibernate.boot.allow_jdbc_metadata_access", false).build()) {
+            Metadata metadata = new MetadataSources(registry).addAnnotatedClass(LandDocument.class).buildMetadata();
+            return metadata.getEntityBinding(LandDocument.class.getName()).getProperty("content")
+                    .getColumns().get(0).getSqlType(metadata);
+        }
     }
 
     @Test

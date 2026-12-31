@@ -30,8 +30,8 @@ public class BrandingAsset {
      * MEDIUMBLOB (16 MB): without it Hibernate's MySQL dialect makes a 255-byte TINYBLOB. The service caps the logo
      * at 1 MB and the favicon at 256 KB.
      */
-    @Lob
-    @Column(nullable = false, columnDefinition = "MEDIUMBLOB")
+    // MEDIUMBLOB in MySQL, bytea in PostgreSQL. Not @Lob, which PostgreSQL would store as a separate large object
+    @Column(nullable = false, length = 16777215)
     private byte[] content;
 
     /** Part of the image URL, so browsers can cache an image for good and still fetch a new upload. */

@@ -1,5 +1,6 @@
 package com.automation.core.basepa.repository;
 
+import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import org.springframework.data.jpa.repository.Query;
 import com.automation.core.basepa.model.EnvironmentApplication;
@@ -16,7 +17,9 @@ import java.util.Optional;
 
 @Repository
 public interface EnvironmentRepository extends JpaRepository<EnvironmentApplication, Long> {
-    EnvironmentApplication findByemail(String email);
+    /** Ignores case on every database: MySQL does so by itself, PostgreSQL does not. */
+    @Query("select x from EnvironmentApplication x where lower(x.email) = lower(:email)")
+    EnvironmentApplication findByemail(@Param("email") String email);
 
     Optional<EnvironmentApplication> findByoperationalLicenseNumber(String operationalLicenseNumber);
 
@@ -40,8 +43,8 @@ public interface EnvironmentRepository extends JpaRepository<EnvironmentApplicat
             FROM EnvironmentApplication e
             WHERE (:ownerId IS NULL OR e.createdBy.id = :ownerId)
               AND (:status IS NULL OR e.status = :status)
-              AND (:start IS NULL OR e.createdAt >= :start)
-              AND (:end IS NULL OR e.createdAt < :end)
+              AND (CAST(:start AS LocalDateTime) IS NULL OR e.createdAt >= :start)
+              AND (CAST(:end AS LocalDateTime) IS NULL OR e.createdAt < :end)
             ORDER BY e.id DESC
             """)
     Page<Object[]> findReportRows(Long ownerId, Status status, LocalDateTime start, LocalDateTime end, Pageable pageable);

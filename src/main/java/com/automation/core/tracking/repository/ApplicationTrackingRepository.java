@@ -34,8 +34,8 @@ public interface ApplicationTrackingRepository extends JpaRepository<Application
               AND (:serviceId IS NULL OR t.serviceId = :serviceId)
               AND (:status IS NULL OR t.currentStatus = :status)
               AND (:paymentStatus IS NULL OR t.paymentStatus = :paymentStatus)
-              AND (:start IS NULL OR t.createdAt >= :start)
-              AND (:end IS NULL OR t.createdAt < :end)
+              AND (CAST(:start AS LocalDateTime) IS NULL OR t.createdAt >= :start)
+              AND (CAST(:end AS LocalDateTime) IS NULL OR t.createdAt < :end)
             ORDER BY t.id DESC
             """, countQuery = """
             SELECT COUNT(t) FROM ApplicationTracking t
@@ -43,8 +43,8 @@ public interface ApplicationTrackingRepository extends JpaRepository<Application
               AND (:serviceId IS NULL OR t.serviceId = :serviceId)
               AND (:status IS NULL OR t.currentStatus = :status)
               AND (:paymentStatus IS NULL OR t.paymentStatus = :paymentStatus)
-              AND (:start IS NULL OR t.createdAt >= :start)
-              AND (:end IS NULL OR t.createdAt < :end)
+              AND (CAST(:start AS LocalDateTime) IS NULL OR t.createdAt >= :start)
+              AND (CAST(:end AS LocalDateTime) IS NULL OR t.createdAt < :end)
             """)
     Page<Object[]> findReportRows(Long ownerId, String serviceId, ApplicationStatus status, PaymentStatus paymentStatus,
                                   LocalDateTime start, LocalDateTime end, Pageable pageable);

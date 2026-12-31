@@ -26,8 +26,8 @@ public class DemandNoticeDocument {
     @JoinColumn(name = "notice_id", nullable = false, unique = true)
     private DemandNotice notice;
 
-    @Lob
-    @Column(nullable = false, columnDefinition = "MEDIUMBLOB")
+    // MEDIUMBLOB in MySQL, bytea in PostgreSQL. Not @Lob, which PostgreSQL would store as a separate large object
+    @Column(nullable = false, length = 16777215)
     private byte[] content;
 
     /** SHA-256 of content, hex. */

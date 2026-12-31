@@ -16,7 +16,9 @@ import java.util.Optional;
 @Repository
 public interface UserRepository extends JpaRepository<User, Long> {
     Page<User> findAll(Pageable pageable);
-    Optional<User> findByEmail(String email);
+    /** Ignores case on every database: MySQL does so by itself, PostgreSQL does not. */
+    @Query("select x from User x where lower(x.email) = lower(:email)")
+    Optional<User> findByEmail(@Param("email") String email);
     Optional<User> findByAbsin(String absin);
 
     /** Payer lookup for demand notices: part of the name or email, or the exact ABSIN, phone number or NIN. */
@@ -28,7 +30,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
             ORDER BY u.firstName, u.lastName
             """)
     List<User> searchPayers(String pattern, String exact, org.springframework.data.domain.Pageable pageable);
-    User findByemail(String email);
+    /** Ignores case on every database: MySQL does so by itself, PostgreSQL does not. */
+    @Query("select x from User x where lower(x.email) = lower(:email)")
+    User findByemail(@Param("email") String email);
     List<User> findAllByOrderByCreatedAtDesc();
 
     @Query("select u from User u where u.roles is empty and u.role is null")

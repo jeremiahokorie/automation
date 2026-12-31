@@ -40,8 +40,8 @@ public class ActivityReport {
     @Column(nullable = false, length = 255)
     private String title;
 
-    @Lob
-    @Column(name = "description", columnDefinition = "LONGTEXT", nullable = false)
+    // LONGTEXT in MySQL, text in PostgreSQL
+    @Column(name = "description", length = org.hibernate.Length.LONG32, nullable = false)
     private String description;
 
     @Enumerated(EnumType.STRING)

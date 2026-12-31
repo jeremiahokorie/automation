@@ -48,8 +48,8 @@ public class LandDocument {
     private long size;
 
     /** MEDIUMBLOB (16 MB): without it Hibernate's MySQL dialect makes a 255-byte TINYBLOB. */
-    @Lob
-    @Column(nullable = false, columnDefinition = "MEDIUMBLOB")
+    // MEDIUMBLOB in MySQL, bytea in PostgreSQL. Not @Lob, which PostgreSQL would store as a separate large object
+    @Column(nullable = false, length = 16777215)
     private byte[] content;
 
     @Column(name = "uploaded_at", nullable = false)

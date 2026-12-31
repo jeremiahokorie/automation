@@ -48,8 +48,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             WHERE (:ownerId IS NULL OR p.user.id = :ownerId)
               AND (:serviceType IS NULL OR p.serviceType = :serviceType)
               AND (:status IS NULL OR p.status = :status)
-              AND (:start IS NULL OR COALESCE(p.paidAt, p.createdAt) >= :start)
-              AND (:end IS NULL OR COALESCE(p.paidAt, p.createdAt) < :end)
+              AND (CAST(:start AS LocalDateTime) IS NULL OR COALESCE(p.paidAt, p.createdAt) >= :start)
+              AND (CAST(:end AS LocalDateTime) IS NULL OR COALESCE(p.paidAt, p.createdAt) < :end)
             ORDER BY p.id DESC
             """)
     Page<Object[]> findReportRows(Long ownerId, ServiceType serviceType, TransactionStatus status,
@@ -61,8 +61,8 @@ public interface PaymentRepository extends JpaRepository<Payment, Long> {
             WHERE (:ownerId IS NULL OR p.user.id = :ownerId)
               AND (:serviceType IS NULL OR p.serviceType = :serviceType)
               AND (:status IS NULL OR p.status = :status)
-              AND (:start IS NULL OR COALESCE(p.paidAt, p.createdAt) >= :start)
-              AND (:end IS NULL OR COALESCE(p.paidAt, p.createdAt) < :end)
+              AND (CAST(:start AS LocalDateTime) IS NULL OR COALESCE(p.paidAt, p.createdAt) >= :start)
+              AND (CAST(:end AS LocalDateTime) IS NULL OR COALESCE(p.paidAt, p.createdAt) < :end)
               AND p.status = SUCCESS
             """)
     BigDecimal sumReceived(Long ownerId, ServiceType serviceType, TransactionStatus status, LocalDateTime start, LocalDateTime end);

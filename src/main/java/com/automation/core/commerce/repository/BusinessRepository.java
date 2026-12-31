@@ -34,8 +34,8 @@ public interface BusinessRepository extends JpaRepository<BusinessRegistration, 
             FROM BusinessRegistration b
             WHERE (:ownerId IS NULL OR b.createdBy.id = :ownerId)
               AND (:status IS NULL OR b.status = :status)
-              AND (:start IS NULL OR b.createdAt >= :start)
-              AND (:end IS NULL OR b.createdAt < :end)
+              AND (CAST(:start AS LocalDateTime) IS NULL OR b.createdAt >= :start)
+              AND (CAST(:end AS LocalDateTime) IS NULL OR b.createdAt < :end)
             ORDER BY b.id DESC
             """)
     Page<Object[]> findReportRows(Long ownerId, Status status, LocalDateTime start, LocalDateTime end, Pageable pageable);

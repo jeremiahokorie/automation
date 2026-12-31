@@ -34,8 +34,8 @@ public interface ActivityReportRepository extends JpaRepository<ActivityReport, 
             WHERE (:wardId IS NULL OR ar.ward.id = :wardId)
               AND (:status IS NULL OR ar.status = :status)
               AND (:category IS NULL OR ar.category = :category)
-              AND (:fromDate IS NULL OR ar.date >= :fromDate)
-              AND (:toDate IS NULL OR ar.date <= :toDate)
+              AND (CAST(:fromDate AS LocalDate) IS NULL OR ar.date >= :fromDate)
+              AND (CAST(:toDate AS LocalDate) IS NULL OR ar.date <= :toDate)
             """)
     Page<ActivityReport> searchAll(@Param("wardId") String wardId,
                                    @Param("status") ActivityStatus status,
@@ -49,8 +49,8 @@ public interface ActivityReportRepository extends JpaRepository<ActivityReport, 
             WHERE ar.ward.id = :wardId
               AND (:status IS NULL OR ar.status = :status)
               AND (:category IS NULL OR ar.category = :category)
-              AND (:fromDate IS NULL OR ar.date >= :fromDate)
-              AND (:toDate IS NULL OR ar.date <= :toDate)
+              AND (CAST(:fromDate AS LocalDate) IS NULL OR ar.date >= :fromDate)
+              AND (CAST(:toDate AS LocalDate) IS NULL OR ar.date <= :toDate)
             """)
     Page<ActivityReport> searchByWard(@Param("wardId") String wardId,
                                       @Param("status") ActivityStatus status,

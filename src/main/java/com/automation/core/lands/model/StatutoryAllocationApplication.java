@@ -124,7 +124,8 @@ public class StatutoryAllocationApplication {
     private Boolean isPayed;
     private LocalDateTime createdAt;
 
-    @Lob
+    // LONGTEXT in MySQL, text in PostgreSQL
+    @Column(length = org.hibernate.Length.LONG32)
     private String swornDeclaration;
 
     private String applicantSignature;
