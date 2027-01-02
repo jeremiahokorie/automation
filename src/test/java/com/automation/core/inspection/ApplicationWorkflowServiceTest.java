@@ -63,6 +63,7 @@ class ApplicationWorkflowServiceTest {
     private ApplicationNotificationService notificationService;
     @Mock
     private SignatoryService signatories;
+    @Mock com.automation.core.approval.service.ApprovalStepService approvalSteps;
     @InjectMocks
     private ApplicationWorkflowService workflow;
 

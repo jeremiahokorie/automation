@@ -1,5 +1,6 @@
 package com.automation.core.inspection.service;
 
+import com.automation.core.approval.service.ApprovalStepService;
 import com.automation.core.declaration.model.ApplicationDeclaration;
 import com.automation.core.transport.model.CommercialVehicleLicence;
 import com.automation.core.lga.model.Ward;
@@ -75,6 +76,7 @@ public class ApplicationWorkflowService {
     private final EnvironmentRepository environmentRepository;
     private final PermitRegistryService permitRegistry;
     private final SignatoryService signatories;
+    private final ApprovalStepService approvalSteps;
 
     /**
      * Registers a saved application for tracking, saves its inspection as UNPAID and emails the applicant.
@@ -94,6 +96,9 @@ public class ApplicationWorkflowService {
         tracking.setPaymentStatus(PaymentStatus.UNPAID);
         trackingService.requestCitizenAction(reference, ActionType.PAYMENT, "Pay the application fee to start the review");
 
+        if (inspection.getApprovalTotalLevels() != null) {
+            approvalSteps.clear(inspection); // a renewal: the levels start again once it is paid
+        }
         inspection.setRequestId(UUID.randomUUID());
         inspection.setStatus(Status.PENDING);
         inspection.setTrackingReference(reference);
@@ -131,6 +136,7 @@ public class ApplicationWorkflowService {
         // Now pending approval: the wait is measured from payment, not submission
         inspection.setStageEnteredAt(LocalDateTime.now());
         markApplicationPaid(inspection);
+        approvalSteps.start(inspection, tracking.getServiceId());
         return true;
     }
 
@@ -140,10 +146,13 @@ public class ApplicationWorkflowService {
         if (inspection.getPaymentStatus() == PaymentStatus.UNPAID) {
             throw new ApiException(HttpStatus.PAYMENT_REQUIRED, "This application cannot be processed until the applicant has paid");
         }
+        if (newStatus == Status.APPROVED && !SecurityUtils.isSuperAdmin()) {
+            throw new AccessDeniedException(SecurityUtils.FINAL_APPROVAL_DENIED);
+        }
+        if (inspection.getApprovalTotalLevels() != null) {
+            checkAgainstLevels(inspection, newStatus);
+        }
         if (newStatus == Status.APPROVED) {
-            if (!SecurityUtils.isSuperAdmin()) {
-                throw new AccessDeniedException(SecurityUtils.FINAL_APPROVAL_DENIED);
-            }
             if (inspection.getStatus() != Status.REVIEWED && inspection.getStatus() != Status.VERIFIED) {
                 throw new ApiException(HttpStatus.CONFLICT, "An officer must review this application before it can be approved");
             }
@@ -153,7 +162,68 @@ public class ApplicationWorkflowService {
     }
 
     /**
-     * A global admin decides a pending application in one step, skipping the officer review. Everything else is
+     * A decision at the current approval level. Approval activates the next level; after the last one the
+     * application is REVIEWED and waits for final approval. Rejection ends it. The caller must hold the level's
+     * role, must not be the applicant and must not have decided an earlier level.
+     *
+     * @param level the level the caller saw, so a stale screen cannot decide the next one
+     */
+    @Transactional
+    public void decideLevel(Inspection inspection, Integer level, Status decision, String actorName, String comment) {
+        if (!PendingApproval.isPaid(inspection)) {
+            throw new ApiException(HttpStatus.PAYMENT_REQUIRED, "This application cannot be processed until the applicant has paid");
+        }
+        Integer current = inspection.getApprovalCurrentLevel();
+        if (current == null || !PendingApproval.isPendingApproval(inspection)) {
+            throw new ApiException(HttpStatus.CONFLICT, "This application is not waiting at an approval level");
+        }
+        if (!current.equals(level)) {
+            throw new ApiException(HttpStatus.CONFLICT, "This application is now at level " + current + ". Reload it");
+        }
+        if (!SecurityUtils.hasRole(inspection.getApprovalCurrentRole())) {
+            throw new AccessDeniedException("Your role cannot decide level " + current + " of this application");
+        }
+        String email = SecurityUtils.getCurrentUserEmail();
+        if (findTracking(inspection).map(t -> t.getUser().getEmail()).filter(owner -> owner.equalsIgnoreCase(email)).isPresent()) {
+            throw new AccessDeniedException("You cannot decide your own application");
+        }
+        if (approvalSteps.hasActed(inspection.getId(), email)) {
+            throw new ApiException(HttpStatus.CONFLICT, "You have already decided a level of this application");
+        }
+        String note = comment == null ? "" : comment.strip();
+        if (note.length() > 500 || (decision == Status.REJECTED && note.isEmpty())) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, note.isEmpty() ? "Give the reason for rejecting"
+                    : "The comment must be 500 characters or fewer");
+        }
+        if (decision == Status.APPROVED) {
+            boolean more = approvalSteps.approve(inspection, actorName, note);
+            decide(inspection, more ? Status.UNDER_REVIEW : Status.REVIEWED, actorName, note, "LEVEL_" + current + "_APPROVED");
+        } else {
+            decide(inspection, Status.REJECTED, actorName, note, Status.REJECTED.name());
+        }
+    }
+
+    /**
+     * What the ordinary status change may do to an application with approval levels: final approval once they are
+     * all given, or rejection or cancellation by the current level's role or a super admin.
+     */
+    private void checkAgainstLevels(Inspection inspection, Status newStatus) {
+        if (newStatus != Status.APPROVED && newStatus != Status.REJECTED && newStatus != Status.CANCELLED) {
+            throw new ApiException(HttpStatus.CONFLICT, "This application moves through approval levels. Approve it at its level");
+        }
+        Integer current = inspection.getApprovalCurrentLevel();
+        if (newStatus == Status.APPROVED && current != null) {
+            throw new ApiException(HttpStatus.CONFLICT, "This application is waiting for level " + current + " of "
+                    + inspection.getApprovalTotalLevels() + " (" + inspection.getApprovalCurrentLevelName() + ")");
+        }
+        if (newStatus != Status.APPROVED && !SecurityUtils.isSuperAdmin()
+                && !SecurityUtils.hasRole(inspection.getApprovalCurrentRole())) {
+            throw new AccessDeniedException("Only the current approval level or a super admin can reject this application");
+        }
+    }
+
+    /**
+     * A global admin decides a pending application in one step, skipping the officer review and any approval levels. Everything else is
      * as for a normal decision: the permit, the application record, tracking, the permit registry and the email.
      *
      * @param decision APPROVED or REJECTED
@@ -201,6 +271,11 @@ public class ApplicationWorkflowService {
     /** Applies a decision once its rules are checked; {@code stage} is the tracking history entry's stage. */
     private void decide(Inspection inspection, Status newStatus, String officer, String comment, String stage) {
         LocalDateTime now = LocalDateTime.now();
+        // A level approval keeps the chain running or has already ended it; these statuses end it early
+        if (inspection.getApprovalCurrentLevel() != null && (newStatus == Status.APPROVED
+                || newStatus == Status.REJECTED || newStatus == Status.CANCELLED)) {
+            approvalSteps.close(inspection, newStatus, officer, comment);
+        }
         inspection.setStatus(newStatus);
         inspection.setNotes(comment);
         inspection.setAssignedTo(officer);

@@ -45,6 +45,7 @@ class VehicleLicenceApprovalTest {
     @Mock PermitRegistryService permitRegistry;
     @Mock SignatoryService signatories;
     @Mock ApplicationNotificationService notificationService;
+    @Mock com.automation.core.approval.service.ApprovalStepService approvalSteps;
     @InjectMocks ApplicationWorkflowService workflow;
 
     @AfterEach

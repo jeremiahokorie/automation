@@ -48,6 +48,10 @@ There are two status enums: `util.enums.Status` (entities, inspections) and `tra
 
 Throw `ApiException(HttpStatus, message)` for expected failures; `GlobalException` and `CustomException` become HTTP 500.
 
+### Approval levels
+
+`core/approval` lets global admins set an ordered chain of levels (name and role) per `ServiceType` (`/api/settings/approval-levels`). The chain is copied onto the application when it is paid (`application_approval_step`, current level mirrored on `Inspection.approval*`), so later changes do not affect it. Levels are decided through `POST /inspection/{id}/approvals` (`ApplicationWorkflowService.decideLevel`): level role only, one level per person, never the applicant. The last approval sets `REVIEWED`, and final approval stays super admin only. With a chain, `changeStatus` refuses officer review; without one, the single officer review applies. Override skips remaining levels. Land uploads and demand notices have no levels.
+
 ### Demand notices
 
 `core/demandnotice` (`/api/demand-notices`, payer side `/api/demand-notices/mine`) bills a payer (a portal `User`, optionally one of their `BusinessRegistration`s) for liabilities, one line each: an MDA (`mdaModel`), a revenue item (`RevenueHead`, which must list that MDA if it lists any), a period, the legal basis, and principal, penalty and interest. A `STANDARD` notice is for one MDA; a `CONSOLIDATED` one (CDN) bundles at least two MDAs or revenue items. Payer details and names are copied onto the notice, so later edits elsewhere never change one.

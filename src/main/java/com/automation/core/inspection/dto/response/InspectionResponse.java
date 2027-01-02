@@ -36,6 +36,13 @@ public class InspectionResponse {
     /** When the application reached its current stage; null on applications made before it was recorded. */
     private LocalDateTime stageEnteredAt;
 
+    /** Approval levels of this submission; null when a single officer review applies. */
+    private Integer approvalTotalLevels;
+    /** The level waiting for a decision; null when there are no levels or they have ended. */
+    private Integer approvalCurrentLevel;
+    private String approvalCurrentLevelName;
+    private String approvalCurrentRole;
+
     /** True when a global admin decided it by override. */
     private boolean overridden;
     private LocalDateTime overriddenAt;
@@ -59,6 +66,10 @@ public class InspectionResponse {
                 .updatedAt(inspection.getUpdatedAt())
                 .assignedTo(inspection.getAssignedTo())
                 .stageEnteredAt(inspection.getStageEnteredAt())
+                .approvalTotalLevels(inspection.getApprovalTotalLevels())
+                .approvalCurrentLevel(inspection.getApprovalCurrentLevel())
+                .approvalCurrentLevelName(inspection.getApprovalCurrentLevelName())
+                .approvalCurrentRole(inspection.getApprovalCurrentRole())
                 .overridden(inspection.getOverriddenAt() != null)
                 .overriddenAt(inspection.getOverriddenAt())
                 .overriddenBy(inspection.getOverriddenBy())

@@ -76,6 +76,7 @@ class InspectionOverrideTest {
     @Mock PermitRegistryService permitRegistry;
     @Mock SignatoryService signatories;
     @Mock SettingsEditor editor;
+    @Mock com.automation.core.approval.service.ApprovalStepService approvalSteps;
     @InjectMocks ApplicationWorkflowService workflow;
 
     InspectionServiceImpl service;

@@ -56,6 +56,13 @@ public class Inspection {
     /** When the application reached its current stage: opened, paid or its last status change. Null on older records. */
     private LocalDateTime stageEnteredAt;
 
+    /** How many approval levels this submission goes through; null when a single officer review applies. */
+    private Integer approvalTotalLevels;
+    /** The level waiting for a decision, its name and its role; all null once the chain has ended. */
+    private Integer approvalCurrentLevel;
+    private String approvalCurrentLevelName;
+    private String approvalCurrentRole;
+
     /** Set when a global admin decided the application by override; null otherwise. */
     private LocalDateTime overriddenAt;
     /** Display name of the global admin who overrode. */

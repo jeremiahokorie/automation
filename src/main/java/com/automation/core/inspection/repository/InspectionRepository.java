@@ -50,6 +50,18 @@ public interface InspectionRepository extends JpaRepository<Inspection, Long> {
     @Query("select count(i) from Inspection i where " + PENDING_APPROVAL)
     long countPendingApproval(@Param("statuses") Collection<Status> statuses);
 
+    /** Pending applications at a level of one of {@code roles} where {@code email} has not already decided a level. */
+    @Query(value = "select i from Inspection i where " + AWAITING_APPROVER
+            + " order by coalesce(i.stageEnteredAt, i.createdAt) asc, i.id asc",
+            countQuery = "select count(i) from Inspection i where " + AWAITING_APPROVER)
+    Page<Inspection> findAwaitingApprover(@Param("roles") Collection<String> roles, @Param("email") String email,
+                                          @Param("statuses") Collection<Status> statuses, Pageable pageable);
+
+    String AWAITING_APPROVER = "i.approvalCurrentRole in :roles and i.status in :statuses"
+            + " and (i.paymentStatus is null or i.paymentStatus = com.automation.core.payment.enums.PaymentStatus.PAID)"
+            + " and not exists (select s.id from ApplicationApprovalStep s"
+            + " where s.inspectionId = i.id and s.actedByEmail = :email)";
+
     String PENDING_APPROVAL = "(i.paymentStatus is null or i.paymentStatus = com.automation.core.payment.enums.PaymentStatus.PAID)"
             + " and i.status in :statuses";
 }

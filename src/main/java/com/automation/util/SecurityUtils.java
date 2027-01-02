@@ -106,6 +106,24 @@ public class SecurityUtils {
         return hasAny("ROLE_SUPERADMIN", "SYS_CFG");
     }
 
+    /** Whether the caller holds the role with this value. Used for approval levels, which name roles. */
+    public static boolean hasRole(String value) {
+        return value != null && hasAny("ROLE_" + value);
+    }
+
+    /** The values of the roles the caller holds. */
+    public static Set<String> currentRoles() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        if (authentication == null) {
+            return Set.of();
+        }
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(authority -> authority.startsWith("ROLE_"))
+                .map(authority -> authority.substring("ROLE_".length()))
+                .collect(java.util.stream.Collectors.toSet());
+    }
+
     public static boolean isSuperAdmin() {
         return hasAny("ROLE_SUPERADMIN");
     }
