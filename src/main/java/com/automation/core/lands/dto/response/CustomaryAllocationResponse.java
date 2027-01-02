@@ -15,6 +15,7 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @NoArgsConstructor
 public class CustomaryAllocationResponse {
+    private Long id;
     public LocalDate applicationDate;
     @NotBlank
     private String firstName;

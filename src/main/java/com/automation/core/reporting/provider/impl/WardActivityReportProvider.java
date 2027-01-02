@@ -8,7 +8,9 @@ import com.automation.core.wardactivity.enums.ActivityStatus;
 import com.automation.core.wardactivity.repository.ActivityReportRepository;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -30,8 +32,11 @@ public class WardActivityReportProvider implements ReportProvider {
 
     @Override
     public ReportTable fetch(ReportRequest request, Long ownerId, Pageable pageable) {
+        // Sorted here, not in the query: GET /reports shares searchAll and sends its own sort
+        Pageable newestFirst = PageRequest.of(pageable.getPageNumber(), pageable.getPageSize(),
+                Sort.by(Sort.Direction.DESC, "id"));
         return ReportTable.of("Ward Activities", COLUMNS, activityReportRepository.searchAll(null,
-                        request.statusAs(ActivityStatus.class), null, request.getStartDate(), request.getEndDate(), pageable)
+                        request.statusAs(ActivityStatus.class), null, request.getStartDate(), request.getEndDate(), newestFirst)
                 .map(a -> new Object[]{a.getWard().getName(), a.getTitle(), a.getCategory(), a.getDate(), a.getStatus()}));
     }
 }

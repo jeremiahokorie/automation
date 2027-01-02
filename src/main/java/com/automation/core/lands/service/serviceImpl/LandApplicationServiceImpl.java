@@ -50,6 +50,8 @@ import java.nio.file.Files;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
+import org.springframework.data.domain.Sort;
+
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -261,12 +263,13 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     public List<StatutoryApplicationResponse> getAllStatutoryAllocations() {
         List<StatutoryAllocationApplication> response;
         if (com.automation.util.SecurityUtils.canViewAllApplications()) {
-            response = statutoryApplicationRepository.findAll();
+            response = statutoryApplicationRepository.findAll(Sort.by(Sort.Direction.DESC, "id"));
         } else {
             String email = com.automation.util.SecurityUtils.getCurrentUserEmail();
             response = statutoryApplicationRepository.findByEmail(email);
         }
         return response.stream().map(statutoryAllocationApplication -> StatutoryApplicationResponse.builder()
+                .id(statutoryAllocationApplication.getId())
                 .applicationNo(statutoryAllocationApplication.getApplicationNo())
                 .acquiringAuthority(statutoryAllocationApplication.getAcquiringAuthority())
                 .applicationFeeAmount(statutoryAllocationApplication.getApplicationFeeAmount())
@@ -328,18 +331,19 @@ public class LandApplicationServiceImpl implements LandApplicationService {
     public List<CustomaryAllocationResponse> getAllCustomaryAllocations() {
         List<CustomaryAllocationApplication> customaryAllocationApplications;
         if (SecurityUtils.canViewAllApplications()) {
-            customaryAllocationApplications = customaryAllocationRepository.findAll();
+            customaryAllocationApplications = customaryAllocationRepository.findAll(Sort.by(Sort.Direction.DESC, "id"));
         } else {
             User currentUser = getCurrentUser();
             customaryAllocationApplications =  customaryAllocationRepository.findByCreatedByOrderByCreatedAtDesc(currentUser);
         }
         return customaryAllocationApplications.stream().map(customaryAllocation -> CustomaryAllocationResponse.builder()
+                .id(customaryAllocation.getId())
                 .firstName(customaryAllocation.getFirstName())
                 .lastName(customaryAllocation.getLastName())
                 .applicantTitle(customaryAllocation.getApplicantTitle())
                 .applicationFeeAmount(customaryAllocation.getApplicationFeeAmount())
                 .communityConsentDate(customaryAllocation.getCommunityConsentDate())
-                .applicationDate(LocalDate.now())
+                .applicationDate(submittedOn(customaryAllocation))
                 .dateOfBirth(customaryAllocation.getDateOfBirth())
                 .gender(customaryAllocation.getGender())
                 .homeAddress(customaryAllocation.getHomeAddress())
@@ -367,6 +371,14 @@ public class LandApplicationServiceImpl implements LandApplicationService {
                 .developmentSketch(customaryAllocation.getDevelopmentSketch())
                 .nationality(customaryAllocation.getNationality()).build()
         ).collect(Collectors.toList());
+    }
+
+    /** The saved application date; older records without one fall back to the day they were created. */
+    private static LocalDate submittedOn(CustomaryAllocationApplication application) {
+        if (application.getApplicationDate() != null) {
+            return application.getApplicationDate();
+        }
+        return application.getCreatedAt() == null ? null : application.getCreatedAt().toLocalDate();
     }
 
     @Override

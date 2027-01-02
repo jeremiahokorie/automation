@@ -16,6 +16,7 @@ import java.time.LocalDate;
 @AllArgsConstructor
 @NoArgsConstructor
 public class StatutoryApplicationResponse {
+    private Long id;
     private LocalDate applicationDate;
 
     private String applicationNo;

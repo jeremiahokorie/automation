@@ -11,6 +11,6 @@ import java.util.List;
 @Repository
 public interface StatutoryApplicationRepository extends JpaRepository<StatutoryAllocationApplication, Long> {
     /** Ignores case on every database: MySQL does so by itself, PostgreSQL does not. */
-    @Query("select x from StatutoryAllocationApplication x where lower(x.email) = lower(:email)")
+    @Query("select x from StatutoryAllocationApplication x where lower(x.email) = lower(:email) order by x.id desc")
     List<StatutoryAllocationApplication> findByEmail(@Param("email") String email);
 }
